@@ -4,3 +4,14 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+async-trait = "0.1.83"
+chrono = "0.4.38"
+gdk = { version = "0.9.4", package = "gdk4", features = ["v4_16"] }
+glib = "0.20.6"
+gtk = { version = "0.9.4", package = "gtk4", features = ["v4_16"] }
+gtk-layer-shell = { version = "0.4.0", package = "gtk4-layer-shell" }
+once_cell = "1.20.2"
+serde = { version = "1.0.215", features = ["derive"] }
+serde_json = "1.0.133"
+tokio = { version = "1.41.1", features = ["io-std", "io-util", "macros", "net", "rt-multi-thread", "sync"] }
+
