@@ -7,4 +7,4 @@ edition = "2024"
 iced = { version = "0.13.1", features = ["advanced"] }
 iced_layershell = "0.13.5"
 serde = { version = "1.0.219", features = ["derive"] }
-toml = "0.8.20"
+serde_yaml = "0.9.34"

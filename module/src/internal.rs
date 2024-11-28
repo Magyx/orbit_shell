@@ -22,23 +22,23 @@ pub struct ModuleManifest {
 }
 
 pub trait ModuleHandle: Send + Sync {
-    fn update_config(&self, config: &toml::Value);
+    fn update_config(&self, config: &serde_yaml::Value);
     fn send_command(&self, cmd: String);
     fn shutdown(&self);
 }
 
 pub trait OrbitModuleSpec: Send + Sync {
     fn manifest(&self) -> ModuleManifest;
-    fn init_config(&self, _config: &mut toml::Value);
-    fn validate_config(&self, _cfg: &toml::Value) -> Result<(), String>;
-    fn spawn(&self, config: &toml::Value) -> (Box<dyn ModuleHandle>, JoinHandle<()>);
+    fn init_config(&self, _config: &mut serde_yaml::Value);
+    fn validate_config(&self, _cfg: &serde_yaml::Value) -> Result<(), String>;
+    fn spawn(&self, config: &serde_yaml::Value) -> (Box<dyn ModuleHandle>, JoinHandle<()>);
 }
 
 #[to_layer_message(multi)]
 #[derive(Debug, Clone)]
 pub enum OrbitMessage<M> {
     Message(M),
-    ConfigReload(toml::Value),
+    ConfigReload(serde_yaml::Value),
     Command(String),
     Shutdown,
 }
@@ -81,7 +81,7 @@ impl<M: Send + 'static> AppModuleHandle<M> {
 }
 
 impl<M: Send + 'static> ModuleHandle for AppModuleHandle<M> {
-    fn update_config(&self, config: &toml::Value) {
+    fn update_config(&self, config: &serde_yaml::Value) {
         let _ = self.tx.send(OrbitMessage::ConfigReload(config.clone()));
     }
 

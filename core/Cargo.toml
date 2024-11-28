@@ -8,9 +8,18 @@ module = { path = "../module" }
 
 libloading = "0.8.6"
 serde = { version = "1.0.219", features = ["derive"] }
+serde_yaml = "0.9.34"
 serde_json = "1.0.140"
-tokio = { version = "1.43.0", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
-toml = "0.8.20"
+tokio = { version = "1.43.0", features = [
+  "fs",
+  "io-util",
+  "macros",
+  "net",
+  "rt",
+  "rt-multi-thread",
+  "sync",
+  "time",
+] }
 iced_layershell = "0.13.5"
 iced = "0.13.1"
 tokio-util = "0.7.14"

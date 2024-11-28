@@ -12,7 +12,7 @@ pub struct LoadedModule {
 }
 
 impl LoadedModule {
-    pub fn start(&mut self, config: &toml::Value) {
+    pub fn start(&mut self, config: &serde_yaml::Value) {
         self.stop();
         let (handle, join_handle) = self.module.spawn(config);
         self.handle = Some(handle);

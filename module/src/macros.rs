@@ -41,15 +41,15 @@ macro_rules! orbit_module {
                     }
                 }
 
-                fn init_config(&self, cfg: &mut toml::Value) {
+                fn init_config(&self, cfg: &mut serde_yaml::Value) {
                     <$app_ty as $crate::OrbitModule>::init_config(cfg)
                 }
 
-                fn validate_config(&self, cfg: &toml::Value) -> Result<(), String> {
+                fn validate_config(&self, cfg: &serde_yaml::Value) -> Result<(), String> {
                     <$app_ty as $crate::OrbitModule>::validate_config(cfg)
                 }
 
-                fn spawn(&self, cfg: &toml::Value) -> (Box<dyn ModuleHandle>, JoinHandle<()>) {
+                fn spawn(&self, cfg: &serde_yaml::Value) -> (Box<dyn ModuleHandle>, JoinHandle<()>) {
                     let parsed =
                         <$app_ty as $crate::OrbitApp>::parse_config(cfg).expect("Invalid config");
                     let (app, task) = <$app_ty as $crate::OrbitApp>::new(parsed);

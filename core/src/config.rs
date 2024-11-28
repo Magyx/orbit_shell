@@ -21,7 +21,7 @@ pub async fn ensure_config_file(config_dir: &PathBuf) -> Result<PathBuf, String>
         let mut unexpected = vec![];
         for entry in entries.filter_map(Result::ok) {
             let name = entry.file_name();
-            if name != "config.toml" && name != "modules" {
+            if name != "config.yaml" && name != "modules" {
                 unexpected.push(name.to_string_lossy().to_string());
             }
         }
@@ -60,7 +60,7 @@ pub async fn ensure_config_file(config_dir: &PathBuf) -> Result<PathBuf, String>
             .map_err(|e| format!("Failed to create config directory: {}", e))?;
     }
 
-    let config_path = config_dir.join("config.toml");
+    let config_path = config_dir.join("config.yaml");
 
     if !config_path.exists() {
         let mut file = fs::File::create(&config_path)
@@ -72,11 +72,11 @@ pub async fn ensure_config_file(config_dir: &PathBuf) -> Result<PathBuf, String>
     Ok(config_path)
 }
 
-pub fn load_config(config_dir: &PathBuf) -> Result<toml::Value, String> {
-    let config_path = config_dir.join("config.toml");
+pub fn load_config(config_dir: &PathBuf) -> Result<serde_yaml::Value, String> {
+    let config_path = config_dir.join("config.yaml");
 
     let config_content = fs::read_to_string(&config_path)
         .map_err(|e| format!("Failed to read config file: {}", e))?;
 
-    toml::from_str(&config_content).map_err(|e| format!("Failed to parse TOML: {}", e))
+    serde_yaml::from_str(&config_content).map_err(|e| format!("Failed to parse YAML: {}", e))
 }

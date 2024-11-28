@@ -9,7 +9,7 @@ use tokio::sync::mpsc::Receiver;
 
 async fn try_validate(
     config_dir: &PathBuf,
-) -> Result<(toml::Value, Vec<Box<LoadedModule>>), Vec<String>> {
+) -> Result<(serde_yaml::Value, Vec<Box<LoadedModule>>), Vec<String>> {
     let mut errors = vec![];
 
     if let Err(e) = config::ensure_config_file(config_dir).await {
@@ -52,7 +52,7 @@ async fn try_validate(
 pub async fn validate(
     config_dir: &PathBuf,
     ipc_rx: &mut Receiver<IpcCommand>,
-) -> (toml::Value, Vec<Box<LoadedModule>>) {
+) -> (serde_yaml::Value, Vec<Box<LoadedModule>>) {
     loop {
         match try_validate(config_dir).await {
             Ok(result) => return result,
