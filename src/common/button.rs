@@ -19,6 +19,7 @@ pub mod style {
         }
     }
 
+    #[allow(dead_code)]
     pub fn rounded_button(theme: &Theme, status: Status, class: Class) -> Style
     {
         let mut style = get_style(theme, status, class);
@@ -41,6 +42,7 @@ macro_rules! rounded_button {
     };
 }
 
+#[allow(dead_code)]
 pub fn rounded_button<'a, Message, Renderer>(
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
     class: Option<style::Class>,

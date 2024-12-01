@@ -1,13 +1,16 @@
 #[macro_use]
 mod common;
 
-use common::button::{self, rounded_button};
+use common::font_awesome::fa_icon_solid;
+use common::{hover_area, HoverArea};
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use iced::{mouse, Rectangle};
-use iced::widget::{container, pin, row, stack, text};
-use iced::{event, window, Center, Element, Event, Fill, Point, Size, Subscription, Task, Theme};
+use std::time::Duration;
+
+use iced::{alignment, mouse, Length, Rectangle};
+use iced::widget::{container, pin, stack, text, button};
+use iced::{event, window, Element, Event, Point, Size, Subscription, Task, Theme};
 
 fn main() -> iced::Result {
     iced::application(Scene::title, Scene::update, Scene::view)
@@ -35,7 +38,7 @@ impl Default for Scene<'_> {
             mouse_position: None,
 
             theme: Theme::default(),
-            edit_mode: true,
+            edit_mode: false,
 
             widgets: HashMap::new(),
             drag_widget: None,
@@ -64,7 +67,7 @@ enum Message {
 
     AddWidget,
     SetWidgetSize(Arc<container::Id>, Option<Rectangle>),
-    RemoveWidget,
+    RemoveWidget(Arc<container::Id>),
 }
 
 impl<'a> Scene<'a> {
@@ -111,14 +114,10 @@ impl<'a> Scene<'a> {
                                 width: widget.bounds.width,
                                 height: widget.bounds.height,
                             };
-                            println!("Widget bounds {:?}", widget_bounds);
-                            println!("Mouse position {:?}", mouse_position);
                             
                             if widget_bounds.contains(mouse_position) {
                                 let relative_x = mouse_position.x / self.size.width - widget.bounds.x;
                                 let relative_y = mouse_position.y / self.size.height - widget.bounds.y;
-
-                                println!("Widget hit {:?} at ({:.2}, {:.2})", widget.bounds, relative_x, relative_y);
         
                                 Some((id.clone(), Point::new(relative_x, relative_y)))
                             } else {
@@ -186,11 +185,8 @@ impl<'a> Scene<'a> {
 
                 Task::none()
             },
-            Message::RemoveWidget => {
-                // if let Some(id) = self.selected_widget.clone() {
-                //     self.widgets.remove(&id);
-                // }
-                // self. = None;
+            Message::RemoveWidget(id) => {
+                self.widgets.remove(&id);
 
                 Task::none()
             },
@@ -198,52 +194,62 @@ impl<'a> Scene<'a> {
     }
 
     fn view(&self) -> Element<Message> {
-        let buttons = container(
-            if self.edit_mode {
-                row![
-                    rounded_button!(text("Add").wrapping(text::Wrapping::None)).on_press(Message::AddWidget),
-                    rounded_button!(text("Remove").wrapping(text::Wrapping::None), button::style::Class::Danger).on_press(Message::RemoveWidget),
-                    rounded_button!(text("Cancel").wrapping(text::Wrapping::None)).on_press(Message::SetEditMode(false)),
-                ]
-                .spacing(10)
-                .clip(false)
-            } else {
-                row![rounded_button!("Edit").on_press(Message::SetEditMode(true)),]
-            },
-        )
-        .align_bottom(0)
-        .align_x(Center)
-        .padding(10)
-        .style(container::bordered_box)
-        .width(Fill)
-        .height(Fill);
+        stack![ 
+            // widgets
+            stack(
+                self.widgets.iter().map(|(id, widget)| {
+                    let mut element: Element<Message> = (widget.view)(self, widget.clone());
 
-        let widgets = stack(
-            self.widgets.iter().map(|(id, widget)| {
-                let mut element: Element<Message> = (widget.view)(self, widget.clone());
-
-                // wrap to show bounds
-                element = if self.edit_mode {
+                    // wrap to show bounds
+                    element = if self.edit_mode {
+                        element
+                    } else {
+                        element
+                    };
+                    
+                    pin(container(element)
+                        .id((*id.clone()).clone()))
+                        .x(widget.bounds.x * self.size.width)
+                        .y(widget.bounds.y * self.size.height)
+                        .into()
+                }
+            ))
+            .height(Length::Fill)
+            .width(Length::Fill),
+            // hover_area to set edit mode
+            container(
+                {
+                    let element: Element<Message> = if self.edit_mode {
+                        button(fa_icon_solid("chevron-down"))
+                            .style(|_, _| button::Style::default())
+                            .on_press(Message::SetEditMode(false))
+                            .into()
+                    } else {
+                        hover_area(
+                            button(fa_icon_solid("chevron-up"))
+                                .style(|_, _| button::Style::default())
+                                .on_press(Message::SetEditMode(true))
+                        )
+                        .center_x(Length::Fixed(0.7 * self.size.width))
+                        .height(Length::Fixed(0.02 * self.size.height))
+                        .with_delays(Duration::from_secs(2), Duration::from_secs(2))
+                        .into()
+                    };
                     element
-                } else {
-                    element
-                };
-                
-                pin(container(element)
-                    .id((*id.clone()).clone()))
-                    .x(widget.bounds.x * self.size.width)
-                    .y(widget.bounds.y * self.size.height)
-                    .into()
-            }
-        ));
-
-        stack![
-            buttons,
-            widgets
+                }
+            )
+            .center_x(Length::Fill)
+            .align_bottom(Length::Fill)
         ]
-        .height(Fill)
-        .width(Fill)
+        .height(Length::Fill)
+        .width(Length::Fill)
         .into()
+
+
+        // HoverArea::new(text("Hello, I appear on hover!"))
+        //     .width(Length::Fill)
+        //     .height(Length::Fixed(100f32))
+        //     .into()
     }
 
     fn subscribe(&self) -> Subscription<Message> {
