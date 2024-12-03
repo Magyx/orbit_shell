@@ -1,10 +1,11 @@
 use std::time::{Duration, Instant};
 use std::marker::PhantomData;
 
+use iced::advanced::widget::Operation;
 use iced::{
-    alignment, Alignment, Element, Event, Length, Padding, Rectangle, Size
+    alignment, Alignment, Background, Border, Color, Element, Event, Length, Padding, Rectangle, Shadow, Size, Vector
 };
-use iced::advanced::{layout, renderer, Clipboard, Layout, Shell, Widget};
+use iced::advanced::{layout, overlay, renderer, Clipboard, Layout, Shell, Widget};
 use iced::advanced::widget::tree::{self, Tree};
 use iced::mouse;
 
@@ -24,17 +25,13 @@ pub struct HoverArea<'a, Message, Theme, Renderer> {
     _marker: PhantomData<Message>,
 }
 
-pub fn hover_area<'a, Message, Theme, Renderer: renderer::Renderer>(
+pub fn hover_area<'a, Message, Theme, Renderer>(
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
-) -> HoverArea<'a, Message, Theme, Renderer> {
+) -> HoverArea<'a, Message, Theme, Renderer>
+where
+    Renderer: renderer::Renderer,
+{
     HoverArea::new(content)
-}
-
-struct HoverState {
-    is_hovered: bool,
-    hover_start: Option<Instant>,
-    is_visible: bool,
-    hide_start: Option<Instant>,
 }
 
 impl Default for HoverState {
@@ -68,7 +65,7 @@ where
             horizontal_alignment: alignment::Horizontal::Left,
             vertical_alignment: alignment::Vertical::Top,
 
-            content: content,
+            content,
             show_delay: Duration::from_millis(500),
             hide_delay: Duration::from_millis(500),
 
@@ -162,7 +159,16 @@ where
     }
 
 }
-impl<'a, Message, Theme, Renderer> Widget<Message, Theme, Renderer> for HoverArea<'a, Message, Theme, Renderer>
+
+struct HoverState {
+    is_hovered: bool,
+    hover_start: Option<Instant>,
+    is_visible: bool,
+    hide_start: Option<Instant>,
+}
+
+impl<'a, Message, Theme, Renderer> Widget<Message, Theme, Renderer>
+    for HoverArea<'a, Message, Theme, Renderer>
 where
     Message: 'a,
     Theme: 'a,
@@ -213,6 +219,21 @@ where
         )
     }
 
+    fn operate(
+        &self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        self.content.as_widget().operate(
+            tree,
+            layout.children().next().unwrap(),
+            renderer,
+            operation,
+        );
+    }
+
     fn update(
         &mut self,
         tree: &mut Tree,
@@ -236,9 +257,11 @@ where
                 if is_over && !state.is_hovered {
                     state.is_hovered = true;
                     state.hover_start = Some(now);
+                    shell.request_redraw_at(now + self.show_delay + Duration::from_millis(1));
                 } else if !is_over && state.is_hovered {
                     state.is_hovered = false;
                     state.hide_start = Some(now);
+                    shell.request_redraw_at(now + self.hide_delay + Duration::from_millis(1));
                 } else if !state.is_visible && !state.is_hovered {
                     state.hover_start = None;
                     state.hide_start = None;
@@ -253,9 +276,6 @@ where
                         if  !state.is_visible && now.duration_since(start) >= self.show_delay {
                             state.is_visible = true;
                             state.hover_start = None;
-                            shell.request_redraw();
-                        } else if self.show_delay > Duration::from_millis(0) {
-                            shell.request_redraw();
                         }
                     }
                 } else {
@@ -263,9 +283,6 @@ where
                         if state.is_visible && now.duration_since(start) >= self.hide_delay {
                             state.is_visible = false;
                             state.hide_start = None;
-                            shell.request_redraw();
-                        } else if self.hide_delay > Duration::from_millis(0) {
-                            shell.request_redraw();
                         }
                     }
                 }
@@ -284,6 +301,29 @@ where
                     );
                 }
             }
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        let state = tree.state.downcast_ref::<HoverState>();
+
+        if state.is_visible {
+            self.content.as_widget().mouse_interaction(
+                &tree.children[0],
+                layout.children().next().unwrap(),
+                cursor,
+                viewport,
+                renderer,
+            )
+        } else {
+            mouse::Interaction::default()
         }
     }
 
@@ -312,27 +352,19 @@ where
         }
     }
 
-    fn mouse_interaction(
-        &self,
-        tree: &Tree,
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
         layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
         renderer: &Renderer,
-    ) -> mouse::Interaction {
-        let state = tree.state.downcast_ref::<HoverState>();
-
-        if state.is_visible {
-            self.content.as_widget().mouse_interaction(
-                &tree.children[0],
-                layout.children().next().unwrap(),
-                cursor,
-                viewport,
-                renderer,
-            )
-        } else {
-            mouse::Interaction::default()
-        }
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        self.content.as_widget_mut().overlay(
+            tree,
+            layout.children().next().unwrap(),
+            renderer,
+            translation,
+        )
     }
 }
 
