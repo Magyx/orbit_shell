@@ -3,7 +3,7 @@ use std::marker::PhantomData;
 
 use iced::advanced::widget::Operation;
 use iced::{
-    alignment, Alignment, Background, Border, Color, Element, Event, Length, Padding, Rectangle, Shadow, Size, Vector
+    alignment, window, Alignment, Element, Event, Length, Padding, Rectangle, Size, Vector
 };
 use iced::advanced::{layout, overlay, renderer, Clipboard, Layout, Shell, Widget};
 use iced::advanced::widget::tree::{self, Tree};
@@ -25,6 +25,7 @@ pub struct HoverArea<'a, Message, Theme, Renderer> {
     _marker: PhantomData<Message>,
 }
 
+#[allow(dead_code)]
 pub fn hover_area<'a, Message, Theme, Renderer>(
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
 ) -> HoverArea<'a, Message, Theme, Renderer>
@@ -234,74 +235,76 @@ where
         );
     }
 
-    fn update(
-        &mut self,
-        tree: &mut Tree,
-        event: Event,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        renderer: &Renderer,
-        clipboard: &mut dyn Clipboard,
-        shell: &mut Shell<'_, Message>,
-        viewport: &Rectangle,
-    ) {
-        let bounds = layout.bounds();
-        let is_over = cursor.is_over(bounds);
+    fn on_event(
+            &mut self,
+            tree: &mut Tree,
+            event: Event,
+            layout: Layout<'_>,
+            cursor: iced::advanced::mouse::Cursor,
+            renderer: &Renderer,
+            clipboard: &mut dyn Clipboard,
+            shell: &mut Shell<'_, Message>,
+            viewport: &Rectangle,
+        ) -> iced::advanced::graphics::core::event::Status {
+            let bounds = layout.bounds();
+            let is_over = cursor.is_over(bounds);
 
-        let state = tree.state.downcast_mut::<HoverState>();
+            let state = tree.state.downcast_mut::<HoverState>();
 
-        let now = Instant::now();
+            let now = Instant::now();
 
-        match event {
-            Event::Mouse(mouse::Event::CursorMoved { .. }) => {
-                if is_over && !state.is_hovered {
-                    state.is_hovered = true;
-                    state.hover_start = Some(now);
-                    shell.request_redraw_at(now + self.show_delay + Duration::from_millis(1));
-                } else if !is_over && state.is_hovered {
-                    state.is_hovered = false;
-                    state.hide_start = Some(now);
-                    shell.request_redraw_at(now + self.hide_delay + Duration::from_millis(1));
-                } else if !state.is_visible && !state.is_hovered {
-                    state.hover_start = None;
-                    state.hide_start = None;
-                } else if state.is_visible && state.is_hovered {
-                    state.hover_start = None;
-                    state.hide_start = None;
-                }
-            }
-            Event::Window(iced::window::Event::RedrawRequested(_)) => {
-                if state.is_hovered {
-                    if let Some(start) = state.hover_start {
-                        if  !state.is_visible && now.duration_since(start) >= self.show_delay {
-                            state.is_visible = true;
-                            state.hover_start = None;
+            match event {
+                Event::Mouse(mouse::Event::CursorMoved { .. }) => {
+                    if is_over && !state.is_hovered {
+                        state.is_hovered = true;
+                        state.hover_start = Some(now);
+                        shell.request_redraw(window::RedrawRequest::At(now + self.show_delay + Duration::from_millis(1)));
+                    } else if !is_over && state.is_hovered {
+                        state.is_hovered = false;
+                        state.hide_start = Some(now);
+                        shell.request_redraw(window::RedrawRequest::At(now + self.hide_delay + Duration::from_millis(1)));
+                    } else if !state.is_visible && !state.is_hovered {
+                        state.hover_start = None;
+                        state.hide_start = None;
+                    } else if state.is_visible && state.is_hovered {
+                        state.hover_start = None;
+                        state.hide_start = None;
+                    }
+                },
+                Event::Mouse(mouse::Event::CursorLeft { .. }) => {
+                    if state.is_hovered {
+                        if let Some(start) = state.hover_start {
+                            if  !state.is_visible && now.duration_since(start) >= self.show_delay {
+                                state.is_visible = true;
+                                state.hover_start = None;
+                            }
+                        }
+                    } else {
+                        if let Some(start) = state.hide_start {
+                            if state.is_visible && now.duration_since(start) >= self.hide_delay {
+                                state.is_visible = false;
+                                state.hide_start = None;
+                            }
                         }
                     }
-                } else {
-                    if let Some(start) = state.hide_start {
-                        if state.is_visible && now.duration_since(start) >= self.hide_delay {
-                            state.is_visible = false;
-                            state.hide_start = None;
-                        }
-                    }
-                }
+                },
+                _ => {}
             }
-            _ => {
-                if state.is_visible {
-                    self.content.as_widget_mut().update(
-                        &mut tree.children[0],
-                        event.clone(),
-                        layout.children().next().unwrap(),
-                        cursor,
-                        renderer,
-                        clipboard,
-                        shell,
-                        viewport,
-                    );
-                }
-            }
-        }
+
+            if state.is_visible {
+                self.content.as_widget_mut().on_event(
+                    &mut tree.children[0],
+                    event,
+                    layout.children().next().unwrap(),
+                    cursor,
+                    renderer,
+                    clipboard,
+                    shell,
+                    viewport,
+                )
+            } else {
+                iced::advanced::graphics::core::event::Status::Ignored
+            }        
     }
 
     fn mouse_interaction(

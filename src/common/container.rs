@@ -2,6 +2,7 @@ pub mod style {
     use iced::widget::container::Style;
     use iced::{Border, Theme};
 
+    #[allow(dead_code)]
     pub fn border<'a>(theme: &'a Theme) -> Style {
         let palette = theme.extended_palette();
     

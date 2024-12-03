@@ -5,7 +5,7 @@ use iced::advanced::{
     layout, mouse, overlay, renderer, widget, Clipboard, Layout, Shell, Widget
 };
 use iced::{
-    Element, Event, Length, Pixels, Point, Rectangle, Size, Vector,
+    window, Element, Event, Length, Pixels, Point, Rectangle, Size, Vector
 };
 
 /// A widget that positions its contents at some fixed coordinates inside of its boundaries.
@@ -46,6 +46,7 @@ where
     _marker: PhantomData<Theme>,
 }
 
+#[allow(dead_code)]
 /// Creates a new [`MovablePin`] widget.
 pub fn movable_pin<'a, Message, Theme, Renderer>(
     id: usize,
@@ -197,17 +198,17 @@ where
         );
     }
 
-    fn update(
-        &mut self,
-        tree: &mut widget::Tree,
-        event: Event,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        renderer: &Renderer,
-        clipboard: &mut dyn Clipboard,
-        shell: &mut Shell<'_, Message>,
-        viewport: &Rectangle,
-    ) {
+    fn on_event(
+            &mut self,
+            tree: &mut widget::Tree,
+            event: Event,
+            layout: Layout<'_>,
+            cursor: mouse::Cursor,
+            renderer: &Renderer,
+            clipboard: &mut dyn Clipboard,
+            shell: &mut Shell<'_, Message>,
+            viewport: &Rectangle,
+        ) -> iced::advanced::graphics::core::event::Status {
         let state = tree.state.downcast_mut::<State>();
         let bounds = layout.children().next().unwrap().bounds();
 
@@ -217,7 +218,7 @@ where
                     if bounds.contains(cursor_position) {
                         state.dragging = true;
                         state.drag_offset = cursor_position - self.position;
-                        shell.capture_event();
+                        return iced::advanced::graphics::core::event::Status::Captured;
                     }
                 }
             },
@@ -233,14 +234,14 @@ where
                 if state.dragging {
                     self.position = position - state.drag_offset;
                     shell.invalidate_layout();
-                    shell.request_redraw();
+                    shell.request_redraw(window::RedrawRequest::NextFrame);
                 }
             },
             _ => {},
         }
 
         // Update the child widget
-        self.content.as_widget_mut().update(
+        self.content.as_widget_mut().on_event(
             &mut tree.children[0],
             event,
             layout.children().next().unwrap(),
@@ -249,7 +250,7 @@ where
             clipboard,
             shell,
             viewport,
-        );
+        )
     }
 
     fn mouse_interaction(
