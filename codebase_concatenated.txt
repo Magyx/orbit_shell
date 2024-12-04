@@ -1,3 +1,83 @@
+### File: common/button.rs ###
+pub mod style {
+    use iced::widget::button::{danger, primary, secondary, Status, Style};
+    use iced::{border::radius, Theme};
+
+    #[allow(dead_code)]
+    #[derive(Default, Debug, Clone, Copy)]
+    pub enum Class {
+        #[default]
+        Primary,
+        Secondary,
+        Danger,
+    }
+
+    fn get_style(theme: &Theme, status: Status, class: Class) -> Style {
+        match class {
+            Class::Primary => primary(theme, status),
+            Class::Secondary => secondary(theme, status),
+            Class::Danger => danger(theme, status),
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn rounded_button(theme: &Theme, status: Status, class: Class) -> Style
+    {
+        let mut style = get_style(theme, status, class);
+        style.border.radius = radius(10);
+        style
+    }
+}
+
+use iced::widget::{button, Button};
+use iced::{Element, Theme};
+use iced::advanced;
+
+#[macro_export]
+macro_rules! rounded_button {
+    ($content:expr) => {
+        rounded_button($content, None)
+    };
+    ($content:expr, $class:expr) => {
+        rounded_button($content, Some($class))
+    };
+}
+
+#[allow(dead_code)]
+pub fn rounded_button<'a, Message, Renderer>(
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+    class: Option<style::Class>,
+) -> Button<'a, Message, Theme, Renderer>
+where
+    Renderer: advanced::Renderer,
+{
+    button(content)
+        .style(move |theme, status| style::rounded_button(theme, status, class.unwrap_or_default()))
+}
+
+
+
+
+### File: common/container.rs ###
+pub mod style {
+    use iced::widget::container::Style;
+    use iced::{Border, Theme};
+
+    #[allow(dead_code)]
+    pub fn border<'a>(theme: &'a Theme) -> Style {
+        let palette = theme.extended_palette();
+    
+        Style {
+            border: Border {
+                width: 1.0,
+                radius: 0.0.into(),
+                color: palette.background.strong.color,
+            },
+            ..Style::default()
+        }
+    }
+}
+
 ### File: common/font_awesome.rs ###
 // https://github.com/danielmbomfim/iced_font_awesome
 
@@ -215,172 +295,13 @@ fn get_icon_unicode(label: &str, font: &IconFont) -> Option<String> {
     Some(icon.unicode.clone())
 }
 
-### File: common/mod.rs ###
-pub mod font_awesome;
-
-### File: feature/mod.rs ###
-pub mod wallpaper;
-pub mod settings;
-
-### File: feature/settings/mod.rs ###
-mod settings;
-
-pub use settings::{Settings, SettingsMessage};
-
-### File: feature/settings/settings.rs ###
-use iced::widget::{button, column, container, text, text_input};
-use iced::{Length, Alignment, Element, Theme};
-
-#[derive(Debug, Default)]
-pub struct Settings {
-    pub theme: Theme,
-
-    scale_input: String,
-    current_scale: f64,
-    title_input: String,
-}
-
-impl Settings {
-    pub fn update(&mut self, message: SettingsMessage) {
-        match message {
-            SettingsMessage::ScaleInputChanged(scale) => {
-                self.scale_input = scale;
-            },
-            SettingsMessage::ScaleChanged(scale) => {
-                self.current_scale = scale.parse().unwrap_or(self.current_scale).clamp(0.5, 5.0);
-            },
-            SettingsMessage::TitleChanged(title) => {
-                self.title_input = title;
-            },
-            SettingsMessage::None => {},
-        }
-    }
-
-    pub fn view(&self) -> Element<SettingsMessage> {
-        let scale_input = column![
-            text("Window scale factor:"),
-            text_input("Window Scale", &self.scale_input)
-            .on_input(SettingsMessage::ScaleInputChanged)
-            .on_submit(SettingsMessage::ScaleChanged(self.scale_input.clone()))
-        ];
-
-        let title_input = column![
-            text("Window title:"),
-            text_input("Window Title", &self.title_input)
-            .on_input(SettingsMessage::TitleChanged)
-        ];
-
-        let content = column![
-            scale_input,
-            title_input,
-            button("Close Settings").on_press(SettingsMessage::None),
-        ]
-        .spacing(20)
-        .align_x(Alignment::Center);
-
-        container(content)
-        .padding(20)
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .into()
-    }
-}
-
-#[derive(Debug, Clone)]
-pub enum SettingsMessage {
-    ScaleInputChanged(String),
-    ScaleChanged(String),
-    TitleChanged(String),
-    None,
-}
-
-
-### File: feature/wallpaper/common/button.rs ###
-pub mod style {
-    use iced::widget::button::{danger, primary, secondary, Status, Style};
-    use iced::{border::radius, Theme};
-
-    #[allow(dead_code)]
-    #[derive(Default, Debug, Clone, Copy)]
-    pub enum Class {
-        #[default]
-        Primary,
-        Secondary,
-        Danger,
-    }
-
-    fn get_style(theme: &Theme, status: Status, class: Class) -> Style {
-        match class {
-            Class::Primary => primary(theme, status),
-            Class::Secondary => secondary(theme, status),
-            Class::Danger => danger(theme, status),
-        }
-    }
-
-    #[allow(dead_code)]
-    pub fn rounded_button(theme: &Theme, status: Status, class: Class) -> Style
-    {
-        let mut style = get_style(theme, status, class);
-        style.border.radius = radius(10);
-        style
-    }
-}
-
-use iced::widget::{button, Button};
-use iced::{Element, Theme};
-use iced::advanced;
-
-#[macro_export]
-macro_rules! rounded_button {
-    ($content:expr) => {
-        rounded_button($content, None)
-    };
-    ($content:expr, $class:expr) => {
-        rounded_button($content, Some($class))
-    };
-}
-
-#[allow(dead_code)]
-pub fn rounded_button<'a, Message, Renderer>(
-    content: impl Into<Element<'a, Message, Theme, Renderer>>,
-    class: Option<style::Class>,
-) -> Button<'a, Message, Theme, Renderer>
-where
-    Renderer: advanced::Renderer,
-{
-    button(content)
-        .style(move |theme, status| style::rounded_button(theme, status, class.unwrap_or_default()))
-}
-
-
-
-
-### File: feature/wallpaper/common/container.rs ###
-pub mod style {
-    use iced::widget::container::Style;
-    use iced::{Border, Theme};
-
-    pub fn border<'a>(theme: &'a Theme) -> Style {
-        let palette = theme.extended_palette();
-    
-        Style {
-            border: Border {
-                width: 1.0,
-                radius: 0.0.into(),
-                color: palette.background.strong.color,
-            },
-            ..Style::default()
-        }
-    }
-}
-
-### File: feature/wallpaper/common/hover_area.rs ###
+### File: common/hover_area.rs ###
 use std::time::{Duration, Instant};
 use std::marker::PhantomData;
 
 use iced::advanced::widget::Operation;
 use iced::{
-    alignment, Alignment, Element, Event, Length, Padding, Rectangle, Size, Vector
+    alignment, window, Alignment, Element, Event, Length, Padding, Rectangle, Size, Vector
 };
 use iced::advanced::{layout, overlay, renderer, Clipboard, Layout, Shell, Widget};
 use iced::advanced::widget::tree::{self, Tree};
@@ -402,6 +323,7 @@ pub struct HoverArea<'a, Message, Theme, Renderer> {
     _marker: PhantomData<Message>,
 }
 
+#[allow(dead_code)]
 pub fn hover_area<'a, Message, Theme, Renderer>(
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
 ) -> HoverArea<'a, Message, Theme, Renderer>
@@ -611,74 +533,76 @@ where
         );
     }
 
-    fn update(
-        &mut self,
-        tree: &mut Tree,
-        event: Event,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        renderer: &Renderer,
-        clipboard: &mut dyn Clipboard,
-        shell: &mut Shell<'_, Message>,
-        viewport: &Rectangle,
-    ) {
-        let bounds = layout.bounds();
-        let is_over = cursor.is_over(bounds);
+    fn on_event(
+            &mut self,
+            tree: &mut Tree,
+            event: Event,
+            layout: Layout<'_>,
+            cursor: iced::advanced::mouse::Cursor,
+            renderer: &Renderer,
+            clipboard: &mut dyn Clipboard,
+            shell: &mut Shell<'_, Message>,
+            viewport: &Rectangle,
+        ) -> iced::advanced::graphics::core::event::Status {
+            let bounds = layout.bounds();
+            let is_over = cursor.is_over(bounds);
 
-        let state = tree.state.downcast_mut::<HoverState>();
+            let state = tree.state.downcast_mut::<HoverState>();
 
-        let now = Instant::now();
+            let now = Instant::now();
 
-        match event {
-            Event::Mouse(mouse::Event::CursorMoved { .. }) => {
-                if is_over && !state.is_hovered {
-                    state.is_hovered = true;
-                    state.hover_start = Some(now);
-                    shell.request_redraw_at(now + self.show_delay + Duration::from_millis(1));
-                } else if !is_over && state.is_hovered {
-                    state.is_hovered = false;
-                    state.hide_start = Some(now);
-                    shell.request_redraw_at(now + self.hide_delay + Duration::from_millis(1));
-                } else if !state.is_visible && !state.is_hovered {
-                    state.hover_start = None;
-                    state.hide_start = None;
-                } else if state.is_visible && state.is_hovered {
-                    state.hover_start = None;
-                    state.hide_start = None;
-                }
-            }
-            Event::Window(iced::window::Event::RedrawRequested(_)) => {
-                if state.is_hovered {
-                    if let Some(start) = state.hover_start {
-                        if  !state.is_visible && now.duration_since(start) >= self.show_delay {
-                            state.is_visible = true;
-                            state.hover_start = None;
+            match event {
+                Event::Mouse(mouse::Event::CursorMoved { .. }) => {
+                    if is_over && !state.is_hovered {
+                        state.is_hovered = true;
+                        state.hover_start = Some(now);
+                        shell.request_redraw(window::RedrawRequest::At(now + self.show_delay + Duration::from_millis(1)));
+                    } else if !is_over && state.is_hovered {
+                        state.is_hovered = false;
+                        state.hide_start = Some(now);
+                        shell.request_redraw(window::RedrawRequest::At(now + self.hide_delay + Duration::from_millis(1)));
+                    } else if !state.is_visible && !state.is_hovered {
+                        state.hover_start = None;
+                        state.hide_start = None;
+                    } else if state.is_visible && state.is_hovered {
+                        state.hover_start = None;
+                        state.hide_start = None;
+                    }
+                },
+                Event::Mouse(mouse::Event::CursorLeft { .. }) => {
+                    if state.is_hovered {
+                        if let Some(start) = state.hover_start {
+                            if  !state.is_visible && now.duration_since(start) >= self.show_delay {
+                                state.is_visible = true;
+                                state.hover_start = None;
+                            }
+                        }
+                    } else {
+                        if let Some(start) = state.hide_start {
+                            if state.is_visible && now.duration_since(start) >= self.hide_delay {
+                                state.is_visible = false;
+                                state.hide_start = None;
+                            }
                         }
                     }
-                } else {
-                    if let Some(start) = state.hide_start {
-                        if state.is_visible && now.duration_since(start) >= self.hide_delay {
-                            state.is_visible = false;
-                            state.hide_start = None;
-                        }
-                    }
-                }
+                },
+                _ => {}
             }
-            _ => {
-                if state.is_visible {
-                    self.content.as_widget_mut().update(
-                        &mut tree.children[0],
-                        event.clone(),
-                        layout.children().next().unwrap(),
-                        cursor,
-                        renderer,
-                        clipboard,
-                        shell,
-                        viewport,
-                    );
-                }
-            }
-        }
+
+            if state.is_visible {
+                self.content.as_widget_mut().on_event(
+                    &mut tree.children[0],
+                    event,
+                    layout.children().next().unwrap(),
+                    cursor,
+                    renderer,
+                    clipboard,
+                    shell,
+                    viewport,
+                )
+            } else {
+                iced::advanced::graphics::core::event::Status::Ignored
+            }        
     }
 
     fn mouse_interaction(
@@ -757,17 +681,22 @@ where
 }
 
 
-### File: feature/wallpaper/common/mod.rs ###
+### File: common/mod.rs ###
 pub mod button;
 pub mod container;
 
+pub mod font_awesome;
+
 mod hover_area;
-pub use hover_area::hover_area;
+pub use hover_area::{HoverArea, hover_area};
 
 mod movable_pin;
-pub use movable_pin::movable_pin;
+pub use movable_pin::{MovablePin, movable_pin};
 
-### File: feature/wallpaper/common/movable_pin.rs ###
+mod pin;
+pub use pin::{Pin, pin};
+
+### File: common/movable_pin.rs ###
 use std::marker::PhantomData;
 
 use iced::advanced::widget::Operation;
@@ -775,7 +704,7 @@ use iced::advanced::{
     layout, mouse, overlay, renderer, widget, Clipboard, Layout, Shell, Widget
 };
 use iced::{
-    Element, Event, Length, Pixels, Point, Rectangle, Size, Vector,
+    window, Element, Event, Length, Pixels, Point, Rectangle, Size, Vector
 };
 
 /// A widget that positions its contents at some fixed coordinates inside of its boundaries.
@@ -816,6 +745,7 @@ where
     _marker: PhantomData<Theme>,
 }
 
+#[allow(dead_code)]
 /// Creates a new [`MovablePin`] widget.
 pub fn movable_pin<'a, Message, Theme, Renderer>(
     id: usize,
@@ -967,17 +897,17 @@ where
         );
     }
 
-    fn update(
-        &mut self,
-        tree: &mut widget::Tree,
-        event: Event,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        renderer: &Renderer,
-        clipboard: &mut dyn Clipboard,
-        shell: &mut Shell<'_, Message>,
-        viewport: &Rectangle,
-    ) {
+    fn on_event(
+            &mut self,
+            tree: &mut widget::Tree,
+            event: Event,
+            layout: Layout<'_>,
+            cursor: mouse::Cursor,
+            renderer: &Renderer,
+            clipboard: &mut dyn Clipboard,
+            shell: &mut Shell<'_, Message>,
+            viewport: &Rectangle,
+        ) -> iced::advanced::graphics::core::event::Status {
         let state = tree.state.downcast_mut::<State>();
         let bounds = layout.children().next().unwrap().bounds();
 
@@ -987,7 +917,7 @@ where
                     if bounds.contains(cursor_position) {
                         state.dragging = true;
                         state.drag_offset = cursor_position - self.position;
-                        shell.capture_event();
+                        return iced::advanced::graphics::core::event::Status::Captured;
                     }
                 }
             },
@@ -1003,14 +933,14 @@ where
                 if state.dragging {
                     self.position = position - state.drag_offset;
                     shell.invalidate_layout();
-                    shell.request_redraw();
+                    shell.request_redraw(window::RedrawRequest::NextFrame);
                 }
             },
             _ => {},
         }
 
         // Update the child widget
-        self.content.as_widget_mut().update(
+        self.content.as_widget_mut().on_event(
             &mut tree.children[0],
             event,
             layout.children().next().unwrap(),
@@ -1019,7 +949,7 @@ where
             clipboard,
             shell,
             viewport,
-        );
+        )
     }
 
     fn mouse_interaction(
@@ -1101,38 +1031,426 @@ where
 }
 
 
-### File: feature/wallpaper/mod.rs ###
-mod common;
-mod widget;
+### File: common/pin.rs ###
+//! A pin widget positions a widget at some fixed coordinates inside its boundaries.
+//!
+//! # Example
+//! ```no_run
+//! # mod iced { pub mod widget { pub use iced_widget::*; } pub use iced_widget::core::Length::Fill; }
+//! # pub type State = ();
+//! # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
+//! use iced::widget::pin;
+//! use iced::Fill;
+//!
+//! enum Message {
+//!     // ...
+//! }
+//!
+//! fn view(state: &State) -> Element<'_, Message> {
+//!     pin("This text is displayed at coordinates (50, 50)!")
+//!         .x(50)
+//!         .y(50)
+//!         .into()
+//! }
+//! ```
 
+use iced::{advanced::{layout, renderer, widget, Layout, Widget}, mouse, overlay, Element, Length, Pixels, Point, Rectangle, Size, Vector};
+
+
+/// Creates a new [`Pin`] widget with the given content.
+///
+/// A [`Pin`] widget positions its contents at some fixed coordinates inside of its boundaries.
+///
+/// # Example
+/// ```no_run
+/// # mod iced { pub mod widget { pub use iced_widget::*; } pub use iced_widget::core::Length::Fill; }
+/// # pub type State = ();
+/// # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
+/// use iced::widget::pin;
+/// use iced::Fill;
+///
+/// enum Message {
+///     // ...
+/// }
+///
+/// fn view(state: &State) -> Element<'_, Message> {
+///     pin("This text is displayed at coordinates (50, 50)!")
+///         .x(50)
+///         .y(50)
+///         .into()
+/// }
+/// ```
+pub fn pin<'a, Message, Theme, Renderer>(
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Pin<'a, Message, Theme, Renderer>
+where
+    Renderer: renderer::Renderer,
+{
+    Pin::new(content)
+}
+
+/// A widget that positions its contents at some fixed coordinates inside of its boundaries.
+///
+/// By default, a [`Pin`] widget will try to fill its parent.
+///
+/// # Example
+/// ```no_run
+/// # mod iced { pub mod widget { pub use iced_widget::*; } pub use iced_widget::core::Length::Fill; }
+/// # pub type State = ();
+/// # pub type Element<'a, Message> = iced_widget::core::Element<'a, Message, iced_widget::Theme, iced_widget::Renderer>;
+/// use iced::widget::pin;
+/// use iced::Fill;
+///
+/// enum Message {
+///     // ...
+/// }
+///
+/// fn view(state: &State) -> Element<'_, Message> {
+///     pin("This text is displayed at coordinates (50, 50)!")
+///         .x(50)
+///         .y(50)
+///         .into()
+/// }
+/// ```
+#[allow(missing_debug_implementations)]
+pub struct Pin<'a, Message, Theme, Renderer>
+where
+    Renderer: renderer::Renderer,
+{
+    content: Element<'a, Message, Theme, Renderer>,
+    width: Length,
+    height: Length,
+    position: Point,
+}
+
+impl<'a, Message, Theme, Renderer> Pin<'a, Message, Theme, Renderer>
+where
+    Renderer: renderer::Renderer,
+{
+    /// Creates a [`Pin`] widget with the given content.
+    pub fn new(
+        content: impl Into<Element<'a, Message, Theme, Renderer>>,
+    ) -> Self {
+        Self {
+            content: content.into(),
+            width: Length::Fill,
+            height: Length::Fill,
+            position: Point::ORIGIN,
+        }
+    }
+
+    /// Sets the width of the [`Pin`].
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
+    /// Sets the height of the [`Pin`].
+    pub fn height(mut self, height: impl Into<Length>) -> Self {
+        self.height = height.into();
+        self
+    }
+
+    /// Sets the position of the [`Pin`]; where the pinned widget will be displayed.
+    pub fn position(mut self, position: impl Into<Point>) -> Self {
+        self.position = position.into();
+        self
+    }
+
+    /// Sets the X coordinate of the [`Pin`].
+    pub fn x(mut self, x: impl Into<Pixels>) -> Self {
+        self.position.x = x.into().0;
+        self
+    }
+
+    /// Sets the Y coordinate of the [`Pin`].
+    pub fn y(mut self, y: impl Into<Pixels>) -> Self {
+        self.position.y = y.into().0;
+        self
+    }
+}
+
+impl<Message, Theme, Renderer> Widget<Message, Theme, Renderer>
+    for Pin<'_, Message, Theme, Renderer>
+where
+    Renderer: renderer::Renderer,
+{
+    fn tag(&self) -> widget::tree::Tag {
+        self.content.as_widget().tag()
+    }
+
+    fn state(&self) -> widget::tree::State {
+        self.content.as_widget().state()
+    }
+
+    fn children(&self) -> Vec<widget::Tree> {
+        self.content.as_widget().children()
+    }
+
+    fn diff(&self, tree: &mut widget::Tree) {
+        self.content.as_widget().diff(tree);
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size {
+            width: self.width,
+            height: self.height,
+        }
+    }
+
+    fn layout(
+        &self,
+        tree: &mut widget::Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let limits = limits.width(self.width).height(self.height);
+
+        let available =
+            limits.max() - Size::new(self.position.x, self.position.y);
+
+        let node = self
+            .content
+            .as_widget()
+            .layout(tree, renderer, &layout::Limits::new(Size::ZERO, available))
+            .move_to(self.position);
+
+        let size = limits.resolve(self.width, self.height, node.size());
+        layout::Node::with_children(size, vec![node])
+    }
+
+    fn operate(
+        &self,
+        tree: &mut widget::Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn widget::Operation,
+    ) {
+        self.content.as_widget().operate(
+            tree,
+            layout.children().next().unwrap(),
+            renderer,
+            operation,
+        );
+    }
+
+    fn on_event(
+            &mut self,
+            tree: &mut widget::Tree,
+            event: iced::Event,
+            layout: Layout<'_>,
+            cursor: iced::advanced::mouse::Cursor,
+            renderer: &Renderer,
+            clipboard: &mut dyn iced::advanced::Clipboard,
+            shell: &mut iced::advanced::Shell<'_, Message>,
+            viewport: &iced::Rectangle,
+        ) -> iced::advanced::graphics::core::event::Status {
+        self.content.as_widget_mut().on_event(
+            tree,
+            event,
+            layout.children().next().unwrap(),
+            cursor,
+            renderer,
+            clipboard,
+            shell,
+            viewport,
+        )
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &widget::Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.content.as_widget().mouse_interaction(
+            tree,
+            layout.children().next().unwrap(),
+            cursor,
+            viewport,
+            renderer,
+        )
+    }
+
+    fn draw(
+        &self,
+        tree: &widget::Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let bounds = layout.bounds();
+
+        if let Some(clipped_viewport) = bounds.intersection(viewport) {
+            self.content.as_widget().draw(
+                tree,
+                renderer,
+                theme,
+                style,
+                layout.children().next().unwrap(),
+                cursor,
+                &clipped_viewport,
+            );
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut widget::Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        self.content.as_widget_mut().overlay(
+            tree,
+            layout.children().next().unwrap(),
+            renderer,
+            translation,
+        )
+    }
+}
+
+impl<'a, Message, Theme, Renderer> From<Pin<'a, Message, Theme, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Theme: 'a,
+    Renderer: renderer::Renderer + 'a,
+{
+    fn from(
+        pin: Pin<'a, Message, Theme, Renderer>,
+    ) -> Element<'a, Message, Theme, Renderer> {
+        Element::new(pin)
+    }
+}
+
+
+### File: feature/mod.rs ###
+pub mod wallpaper;
+pub mod settings;
+
+### File: feature/settings/mod.rs ###
+mod window;
+pub use window::{Window, Message};
+
+### File: feature/settings/window.rs ###
+use iced::{Element, Subscription};
+use iced::widget::container;
+
+#[derive(Default, Clone)]
+pub struct Window;
+
+#[derive(Debug, Clone)]
+pub enum Message {
+    
+}
+
+impl Window {
+    pub fn update(&mut self, _message: Message) {}
+
+    pub fn view(&self) -> Element<'static, Message> {
+        container("No settings available")
+        .into()
+    }
+
+    pub fn subscribe() -> Subscription<crate::Message> {
+        Subscription::none()
+    }
+}
+
+### File: feature/wallpaper/mod.rs ###
 mod scene;
-pub use scene::{Scene, SceneMessage};
+pub use scene::{Scene, Message};
 
 ### File: feature/wallpaper/scene.rs ###
 use crate::common::font_awesome::fa_icon_solid;
-
-use super::common::{hover_area, movable_pin};
-use super::common::container::style as container_style;
-
-use iced::widget::{button, column, container, row, stack, text, text_input, pin};
-use iced::{Alignment, Element, Length, Point, Rectangle, Size, Theme};
+use crate::common::{self, hover_area, movable_pin, pin};
 
 use std::collections::HashMap;
 use std::time::Duration;
 
-#[derive(Debug, Default)]
-pub struct Scene {
-    pub theme: Theme,
+use iced::{
+    event, window, Alignment, Element, Event, Length, Point, Rectangle, Size, Subscription, Task
+};
+use iced::widget::{
+    button, column, container, horizontal_space, row, stack, text, text_input
+};
 
+#[derive(Debug, Clone)]
+pub struct Scene {
     size: Size,
+
     edit_mode: bool,
+
     edit_window_bounds: Rectangle,
-    edit_window_search_value: String,
+    edit_winow_search_value: String,
+
     widgets: HashMap<usize, Widget>,
 }
 
+impl Default for Scene {
+    fn default() -> Self {
+        Scene {
+            size: Size::default(),
+
+            edit_mode: true,
+
+            edit_window_bounds: Rectangle::default(),
+            edit_winow_search_value: String::new(),
+
+            widgets: HashMap::from([
+                (0, Widget {
+                    view: |widget| {
+                        text(format!("• ({:.2}, {:.2})", widget.position.x, widget.position.y))
+                        .wrapping(text::Wrapping::None)
+                        .into()
+                    },
+                    options: |_| {},
+                    position: Point { x: 0.0, y: 0.0 },
+                    show_options: false,
+                }),
+                (1, Widget {
+                    view: |widget| {
+                        text(format!("• ({:.2}, {:.2})", widget.position.x, widget.position.y))
+                        .wrapping(text::Wrapping::None)
+                        .into()
+                    },
+                    options: |_| {},
+                    position: Point { x: 0.1, y: 0.1 },
+                    show_options: false,
+                }),
+                (2, Widget {
+                    view: |widget| {
+                        text(format!("• ({:.2}, {:.2})", widget.position.x, widget.position.y))
+                        .wrapping(text::Wrapping::None)
+                        .into()
+                    },
+                    options: |_| {},
+                    position: Point { x: 0.2, y: 0.2 },
+                    show_options: false,
+                })
+            ]),
+        }
+    }
+    
+}
+
 #[derive(Debug, Clone)]
-pub enum SceneMessage {
+struct Widget {
+    view: fn(Widget) -> Element<'static, Message>,
+    options: fn(Widget),
+
+    position: Point,
+    show_options: bool,
+}
+
+#[derive(Debug, Clone)]
+pub enum Message {
     SetEditMode(bool),
 
     WindowResized(Size),
@@ -1149,79 +1467,112 @@ pub enum SceneMessage {
 
 impl Scene {
     fn reset_edit_window_bounds(&mut self) {
-        let size = Size { width: 400.0, height: 120.0 };
+        let size = Size { width: 400f32, height: 200f32 };
         self.edit_window_bounds = Rectangle::new(
             Point {
-                x: self.size.width / 2.0 - size.width / 2.0,
-                y: self.size.height - size.height - 30.0,
+                x: self.size.width / 2f32 - size.width / 2f32,
+                y: self.size.height - size.height - 30f32,
             },
             size,
         );
     }
 
-    pub fn update(&mut self, message: SceneMessage) {
+    pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            SceneMessage::SetEditMode(edit_mode) => {
+            Message::SetEditMode(edit_mode) => {
                 self.edit_mode = edit_mode;
+
                 if !edit_mode {
                     self.reset_edit_window_bounds();
                 }
+
+                Task::none()
             },
-            SceneMessage::WindowResized(size) => {
+
+            Message::WindowResized(size) => {
                 self.size = size;
+
                 if !self.edit_mode {
                     self.reset_edit_window_bounds();
                 }
+
+                Task::none()
             },
-            SceneMessage::EditWindowDragEnded(position) => {
-                self.edit_window_bounds = Rectangle::new(position, self.edit_window_bounds.size());
+
+            Message::EditWindowDragEnded(position) => {
+                self.edit_window_bounds = Rectangle::new(
+                    position,
+                    self.edit_window_bounds.size(),
+                );
+                
+                Task::none()
             },
-            SceneMessage::EditWindowSearchValueChanged(value) => {
-                self.edit_window_search_value = value;
-            },
-            SceneMessage::AddWidget => {
+            Message::EditWindowSearchValueChanged(value) => {
+                self.edit_winow_search_value = value;
+                
+                Task::none()
+            }
+
+            Message::AddWidget => {
+                let x = rand::random::<f32>();
+                let y = rand::random::<f32>();
+                let widget = Widget {
+                    view: |widget| {
+                        text(format!("• ({:.2}, {:.2})", widget.position.x, widget.position.y))
+                        .wrapping(text::Wrapping::None)
+                        .into()
+                    },
+                    options: |_| {},
+                    position: Point { x, y },
+                    show_options: false,
+                };
+
                 let id = self.widgets.len();
-                let widget = Widget::new();
                 self.widgets.insert(id, widget);
+                
+                Task::none()
             },
-            SceneMessage::WidgetDragEnded(id, position) => {
+            Message::WidgetDragEnded(id, position) => {
                 if let Some(widget) = self.widgets.get_mut(&id) {
                     widget.position = Point {
                         x: position.x / self.size.width,
                         y: position.y / self.size.height,
                     };
                 }
+                
+                Task::none()
             },
-            SceneMessage::RemoveWidget(id) => {
+            Message::RemoveWidget(id) => {
                 self.widgets.remove(&id);
+                
+                Task::none()
             },
-            SceneMessage::None => {},
+            _ => {Task::none()}
         }
     }
 
-    pub fn view(&self) -> Element<SceneMessage> {
-        let edit_window: Option<Element<SceneMessage>> = if self.edit_mode {
-            let element: Element<SceneMessage> = movable_pin(0,
+    pub fn view(&self) -> Element<'static, Message> {
+        let edit_window: Option<Element<Message>> = if self.edit_mode {
+            let element: Element<Message> = movable_pin( 0,
                 container(
                     column![
                         row![
-                            text_input("Search...", &self.edit_window_search_value)
-                            .on_input(SceneMessage::EditWindowSearchValueChanged)
-                            .on_submit(SceneMessage::None),
-                            button(fa_icon_solid("floppy-disk"))
-                            .on_press(SceneMessage::None),
-                            button(fa_icon_solid("square-xmark")).
-                            on_press(SceneMessage::None)
+                            text_input("Search...", &self.edit_winow_search_value)
+                            .on_input(Message::EditWindowSearchValueChanged)
+                            .on_submit(Message::None),
+                            horizontal_space(),
+                            button(fa_icon_solid("floppy-disk")),
+                            button(fa_icon_solid("square-xmark"))
                             .style(button::danger),
                         ],
                         row![
-                            button("clock").on_press(SceneMessage::None).style(button::text),
-                            button("panel").on_press(SceneMessage::None).style(button::text),
-                            button("widget3").on_press(SceneMessage::None).style(button::text),
-                            button("widget4").on_press(SceneMessage::None).style(button::text),
-                            button("widget5").on_press(SceneMessage::None).style(button::text),
-                            button("widget6").on_press(SceneMessage::None).style(button::text),
-                            button("widget7").on_press(SceneMessage::None).style(button::text),
+                            button("clock").style(button::text),
+                            button("panel").style(button::text),
+                            button("widget3").style(button::text),
+                            button("widget4").style(button::text),
+                            button("widget5").style(button::text),
+                            button("widget6").style(button::text),
+                            button("widget7").style(button::text),
                         ]
                         .height(Length::Fill)
                         .width(Length::Fill)
@@ -1230,108 +1581,96 @@ impl Scene {
                 )
                 .width(Length::Fill)
                 .height(Length::Fill)
-                .style(container::rounded_box),
+                .style(container::rounded_box)
             )
             .position(self.edit_window_bounds.position())
             .width(self.edit_window_bounds.width)
             .height(self.edit_window_bounds.height)
-            .on_drag_ended(move |_, position| SceneMessage::EditWindowDragEnded(position))
+            .on_drag_ended(move |_, position| Message::EditWindowDragEnded(position))
             .into();
             Some(element)
         } else {
             None
         };
 
-        let widgets = stack(
-            self.widgets.iter().map(|(id, widget)| {
-                let mut element = (widget.view)(self, widget.clone());
+        stack![ 
+            // widgets
+            stack(
+                self.widgets.iter().map(|(id, widget)| {
+                    let mut element: Element<Message> = (widget.view)(widget.clone());
 
-                if self.edit_mode {
-                    element = movable_pin(*id, 
+                    let x = widget.position.x * self.size.width;
+                    let y = widget.position.y * self.size.height;
+
+                    element = if self.edit_mode {
+                        movable_pin(*id, 
                             container(element)
-                            .style(container_style::border)
+                            .style(common::container::style::border)
                             .padding(4)
                         )
-                        .x(widget.position.x * self.size.width)
-                        .y(widget.position.y * self.size.height)
-                        .on_drag_ended(SceneMessage::WidgetDragEnded)
-                        .into();
-                } else {
-                    element = pin(
-                            container(element)
+                        .x(x)
+                        .y(y)
+                        .on_drag_ended(Message::WidgetDragEnded)
+                        .into()
+                    } else {
+                        pin(container(element)
                             .padding(4)
                         )
-                        .x(widget.position.x * self.size.width)
-                        .y(widget.position.y * self.size.height)
-                        .into();
-                }
+                        .x(x)
+                        .y(y)
+                        .into()
+                    };
 
-                element
-            }),
-        )
-        .height(Length::Fill)
-        .width(Length::Fill);
-
-        let toggle_edit_button: Element<SceneMessage> = if self.edit_mode {
+                    element
+                }),
+            )
+            .height(Length::Fill)
+            .width(Length::Fill),
+            // hover_area to set edit mode
             container(
-                button(fa_icon_solid("chevron-down"))
-                .style(|_, _| button::Style::default())
-                .on_press(SceneMessage::SetEditMode(false))
-            )
-            .height(Length::Fixed(30f32))
-            .into()
-        } else {
-            hover_area(
-                button(fa_icon_solid("chevron-up"))
-                .style(|_, _| button::Style::default())
-                .on_press(SceneMessage::SetEditMode(true))
+                {
+                    let element: Element<Message> = if self.edit_mode {
+                        container(
+                            button(fa_icon_solid("chevron-down"))
+                            .style(|_, _| button::Style::default())
+                            .on_press(Message::SetEditMode(false))
+                        )
+                        .height(Length::Fixed(30f32))
+                        .into()
+                    } else {
+                        hover_area(
+                            button(fa_icon_solid("chevron-up"))
+                            .style(|_, _| button::Style::default())
+                            .on_press(Message::SetEditMode(true))
+                        )
+                        .center_x(Length::Fill)
+                        .height(Length::Fixed(30f32))
+                        .with_delays(Duration::from_secs(1), Duration::from_secs(2))
+                        .into()
+                    };
+                    element
+                }
             )
             .center_x(Length::Fill)
-            .height(Length::Fixed(30f32))
-            .with_delays(Duration::from_secs(1), Duration::from_secs(2))
-            .into()
-        };
-
-        stack![
-            widgets,
-            container(toggle_edit_button)
-            .center_x(Length::Fill)
-            .align_bottom(Length::Fill),
+            .align_bottom(Length::Fill)
         ]
         .push_maybe(edit_window)
         .height(Length::Fill)
         .width(Length::Fill)
         .into()
     }
-}
 
-// Placeholder for Widget struct
-#[derive(Debug, Clone)]
-struct Widget {
-    position: Point,
-
-    view: fn(&Scene, Widget) -> Element<SceneMessage>,
-
-    options: fn(&Scene, Widget),
-    show_options: bool,
-}
-
-impl Widget {
-    // Placeholder for new method
-    fn new() -> Self {
-        Self {
-            view: |scene, widget| {
-                text(format!("• ({:.2}, {:.2})",scene.size.width * widget.position.x, scene.size.height * widget.position.y))
-                .wrapping(text::Wrapping::None)
-                .into()
-            },
-            options: |_, _| {},
-            position: Point { x: 0.0, y: 0.0 },
-            show_options: false,
-        }
+    pub fn subscribe() -> Subscription<crate::Message> {
+        Subscription::batch(vec![
+            event::listen_with(move |event, _status, _window| match event {
+                Event::Window(window::Event::Resized(size)) => {
+                    Some(crate::Message::WallpaperMessage(_window.to_string().parse().unwrap(), Message::WindowResized(size)))
+                },
+                _ => None,
+            }),
+        ])
     }
 }
-
 
 ### File: feature/wallpaper/widget/clock.rs ###
 
@@ -1340,168 +1679,202 @@ impl Widget {
 
 
 ### File: main.rs ###
+#[macro_use]
 mod common;
 mod feature;
 
-use feature::wallpaper::{Scene, SceneMessage};
-use feature::settings::{Settings, SettingsMessage};
+use feature::settings;
+use feature::wallpaper::Scene;
 
-use iced::widget::text;
-use iced::{
-    daemon, window as iced_window, Element, Size, Subscription, Task, Theme
-};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
+use std::sync::{Arc, RwLock};
 
-// Entry point
-fn main() -> iced::Result {
-    daemon(App::title, App::update, App::view)
-        .subscription(App::subscription)
-        .theme(App::theme)
-        .run_with(App::new)
+use hyprland::event_listener::AsyncEventListener;
+use hyprland::data::Monitors;
+use hyprland::shared::HyprData;
+
+use iced::futures::{SinkExt, Stream};
+use iced::widget::horizontal_space;
+use iced::{stream, window, Element, Settings, Subscription, Task, Theme};
+
+#[tokio::main]
+async fn main() -> iced::Result {
+    iced::daemon(DesktopShell::title, DesktopShell::update, DesktopShell::view)
+    .subscription(DesktopShell::subscribe)
+    .theme(|_, _| Theme::default())
+    .settings(Settings::default())
+    .run_with(DesktopShell::new)
 }
 
-// The main application struct managing multiple windows
-struct App {
-    windows: HashMap<iced_window::Id, WindowType>,
+struct DesktopShell {
+    wallpaper_scenes: Arc<RwLock<BTreeMap<u64, WallpaperScene>>>,
+    settings: Arc<RwLock<Option<Arc<RwLock<feature::settings::Window>>>>>,
 }
 
-impl App {
-    // Initialization function for `run_with`
-    fn new() -> (Self, Task<Message>) {
-        let mut app = App {
-            windows: HashMap::new(),
-        };
-
-        // Open the main Scene window
-        let (scene_id, scene_cmd) = iced_window::open(iced_window::Settings::default());
-        app.windows.insert(scene_id, WindowType::Scene(Scene::default()));
-        
-        (
-            app,
-            Task::batch(vec![
-                scene_cmd.map(Message::WindowOpened),
-            ]),
-        )
-    }
-
-    // Title function receives window_id and returns the title
-    fn title(&self, window_id: iced_window::Id) -> String {
-        match self.windows.get(&window_id) {
-            Some(WindowType::Scene(_)) => "Scene".to_string(),
-            Some(WindowType::Settings(_)) => "Settings".to_string(),
-            None => String::new(),
-        }
-    }
-
-    // Theme function based on window type
-    fn theme(&self, window_id: iced_window::Id) -> Theme {
-        match self.windows.get(&window_id) {
-            Some(WindowType::Scene(scene)) => scene.theme.clone(),
-            Some(WindowType::Settings(settings)) => settings.theme.clone(),
-            None => Theme::default(),
-        }
-    }
-
-    // Subscription for all windows
-    fn subscription(&self) -> Subscription<Message> {
-        Subscription::batch(vec![
-            // Listen to events specific to each window
-            iced::event::listen_with(move |event, _status, _window_id| match event {
-                iced::Event::Window(iced_window::Event::Resized(size)) => {
-                    Some(Message::WindowResized(_window_id, size))
-                },
-                _ => None,
-            }),
-            // Listen for window close events
-            iced_window::close_events().map(move |closed_id| {
-                Message::WindowClosed(closed_id)
-            }),
-        ])
-    }
-
-    // Update function handling all messages
-    fn update(&mut self, message: Message) -> Task<Message> {
-        match message {
-            // Message::OpenSettings => {
-            //     // Open a new Settings window
-            //     let (settings_id, settings_cmd) = iced_window::open(iced_window::Settings::default());
-            //     self.windows.insert(settings_id, WindowType::Settings(Settings::default()));
-            //     Task::perform(async {}, |_| Message::WindowOpened(settings_id))
-            //         .append(settings_cmd.map(Message::WindowOpened))
-            // },
-            Message::WindowOpened(id) => {
-                // Handle window opened if necessary
-                Task::none()
-            },
-            Message::WindowClosed(id) => {
-                self.windows.remove(&id);
-                // Exit daemon if no windows are left
-                // if self.windows.is_empty() {
-                //     iced::exit()
-                // } else {
-                //     Task::none()
-                // }
-
-                Task::none()
-            },
-            // Message::WindowResized(id, size) => {
-            //     if let Some(window) = self.windows.get_mut(&id) {
-            //         window.handle_resize(size);
-            //     }
-            //     Task::none()
-            // },
-            // Delegate messages to specific windows
-            Message::SceneMessage(id, msg) => {
-                if let Some(WindowType::Scene(scene)) = self.windows.get_mut(&id) {
-                    scene.update(msg);
-                }
-                Task::none()
-            },
-            Message::SettingsMessage(id, msg) => {
-                if let Some(WindowType::Settings(settings)) = self.windows.get_mut(&id) {
-                    settings.update(msg);
-                }
-                Task::none()
-            },
-            _ => Task::none(),
-        }
-    }
-
-    // View function delegating to specific window views
-    fn view(&self, window_id: iced_window::Id) -> Element<Message> {
-        if let Some(window) = self.windows.get(&window_id) {
-            let content = match window {
-                WindowType::Scene(scene) => scene.view(),
-                WindowType::Settings(settings) => settings.view(),
-            };
-            content.into()
-        } else {
-            // Return an empty element if window ID is not recognized
-            text("Window not found").into()
-        }
-    }
+#[derive(Clone)]
+struct WallpaperScene {
+    monitor_name: String,
+    scene: Arc<RwLock<Scene>>,
 }
 
-// Enum representing different window types
+#[derive(Debug, Clone, PartialEq)]
 enum WindowType {
-    Scene(Scene),
-    Settings(Settings),
+    Wallpaper(u64, String),
+    Settings,
 }
 
 #[derive(Debug, Clone)]
 enum Message {
-    // Global messages
-    OpenSettings,
-    WindowOpened(iced_window::Id),
-    WindowClosed(iced_window::Id),
-    WindowResized(iced_window::Id, Size),
+    MonitorConnected(String),
+    MonitorDisconnected(String),
+    ConfigReloaded,
 
-    // Messages specific to Scene window
-    SceneMessage(iced_window::Id, SceneMessage),
+    WindowOpened(WindowType),
+    WindowClosed(WindowType),
 
-    // Messages specific to Settings window
-    SettingsMessage(iced_window::Id, SettingsMessage),
+    WallpaperMessage(u64, feature::wallpaper::Message),
+    SettingsMessage(feature::settings::Message),
 }
 
+impl DesktopShell {
+    fn new() -> (Self, Task<Message>) {
+        (
+            Self {
+                wallpaper_scenes: Arc::new(RwLock::new(BTreeMap::new())),
+                settings: Arc::new(RwLock::new(None)),
+            },
+            Task::stream(hyprland_listener()),
+        )
+    }
+
+    fn title(&self, window: window::Id) -> String {
+        format!("DesktopShell - {}", window)
+    }
+
+    fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::WindowOpened(window_type) => {
+                if let WindowType::Wallpaper(id, monitor_name) = window_type {
+                    let wallpaper_scene = WallpaperScene {
+                        monitor_name,
+                        scene: Arc::new(RwLock::new(Scene::default())),
+                    };
+                    self.wallpaper_scenes.write().unwrap().insert(id, wallpaper_scene);
+                    Task::none()
+                } else if window_type == WindowType::Settings {
+                    let settings = Arc::new(RwLock::new(feature::settings::Window::default()));
+                    *self.settings.write().unwrap() = Some(settings);
+                    Task::none()
+                } else {
+                    panic!("Unknown window type: {:?}", window_type);
+                }
+            },
+            Message::WindowClosed(window_type) => {
+                if let WindowType::Wallpaper(id, _) = window_type {
+                    self.wallpaper_scenes.write().unwrap().remove(&id);
+                    Task::none()
+                } else if window_type == WindowType::Settings {
+                    *self.settings.write().unwrap() = None;
+                    Task::none()
+                } else {
+                    panic!("Unknown window type: {:?}", window_type);
+                }
+            },
+
+            Message::MonitorConnected(monitor) => {
+                window::open(window::Settings::default())
+                .1
+                .map(move |id| Message::WindowOpened(WindowType::Wallpaper(id.to_string().parse().unwrap(), monitor.clone())))
+            },
+            Message::MonitorDisconnected(monitor) => {
+                self.wallpaper_scenes.write().unwrap().retain(|_, scene| scene.monitor_name != monitor);
+                Task::none()
+            },
+            Message::ConfigReloaded => {
+                Task::none()
+            },
+
+            Message::WallpaperMessage(id, message) => {
+                if let Some(scene_wrapper) = self.wallpaper_scenes.read().unwrap().get(&id) {
+                    if let Ok(mut scene) = scene_wrapper.scene.write() {
+                        return scene.update(message).map(move |m| Message::WallpaperMessage(id, m));
+                    }
+                }
+                Task::none()
+            },
+            Message::SettingsMessage(message) => {
+                if let Some(settings_arc) = &*self.settings.read().unwrap() {
+                    if let Ok(mut settings) = settings_arc.write() {
+                        settings.update(message);
+                    }
+                }
+                Task::none()
+            },
+        }
+    }
+
+    fn view(&self, id: window::Id) -> Element<Message> {
+        let id = id.to_string().parse().unwrap();
+        let wallpaper_scenes = self.wallpaper_scenes.read().unwrap();
+        if let Some(scene_wrapper) = wallpaper_scenes.get(&id) {
+            let scene = scene_wrapper.scene.read().unwrap();
+            let view = scene.view();
+            view.map(move |m| Message::WallpaperMessage(id, m)).into()
+        } else if let Some(settings_arc) = &*self.settings.read().unwrap() {
+            let settings = settings_arc.read().unwrap();
+            let view = settings.view();
+            view.map(Message::SettingsMessage).into()
+        } else {
+            horizontal_space().into()
+        }
+    }
+
+    fn subscribe(&self) -> Subscription<Message> {
+        Subscription::batch(vec![
+            Scene::subscribe(),
+            settings::Window::subscribe(),
+            window::close_events().map(|id| Message::WindowClosed(WindowType::Wallpaper(id.to_string().parse().unwrap(), "".to_string())))
+        ])
+    }
+}
+
+fn hyprland_listener() -> impl Stream<Item = Message> {
+    stream::channel(100, |mut sender| async move {
+        println!("Starting Hyprland listener");
+        let monitors = Monitors::get_async().await;
+        if let Ok(monitors) = monitors {
+            for monitor in monitors {
+                let _ = sender.send(Message::MonitorConnected(monitor.name)).await;
+            }
+        }
+        
+        let mut event_listener = AsyncEventListener::new();
+        let sender_clone = sender.clone();
+        event_listener.add_monitor_added_handler(move |m| {
+            let mut sender = sender_clone.clone();
+            Box::pin(async move {
+                println!("Monitor added");
+                let _ = sender.send(Message::MonitorConnected(m.name)).await;
+            })
+        });
+        let sender_clone = sender.clone();
+        event_listener.add_monitor_removed_handler(move |m| {
+            let mut sender = sender_clone.clone();
+            Box::pin(async move {
+                println!("Monitor removed");
+                let _ = sender.send(Message::MonitorDisconnected(m)).await;
+            })
+        });
+        let sender_clone = sender.clone();
+        event_listener.add_config_reloaded_handler(move || {
+            let mut sender = sender_clone.clone();
+            Box::pin(async move {
+                println!("Config reloaded");
+                let _ = sender.send(Message::ConfigReloaded).await;
+            })
+        });
+        let _ = event_listener.start_listener_async().await;
+    })
+}
 
 

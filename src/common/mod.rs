@@ -8,3 +8,6 @@ pub use hover_area::{HoverArea, hover_area};
 
 mod movable_pin;
 pub use movable_pin::{MovablePin, movable_pin};
+
+mod pin;
+pub use pin::{Pin, pin};

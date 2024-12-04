@@ -1,5 +1,4 @@
 use std::time::{Duration, Instant};
-use std::marker::PhantomData;
 
 use iced::advanced::widget::Operation;
 use iced::{
@@ -21,8 +20,6 @@ pub struct HoverArea<'a, Message, Theme, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
     show_delay: Duration,
     hide_delay: Duration,
-
-    _marker: PhantomData<Message>,
 }
 
 #[allow(dead_code)]
@@ -69,8 +66,6 @@ where
             content,
             show_delay: Duration::from_millis(500),
             hide_delay: Duration::from_millis(500),
-
-            _marker: PhantomData,
         }
     }
     /// Sets the [`Padding`] of the [`HoverArea`].
@@ -271,24 +266,20 @@ where
                         state.hide_start = None;
                     }
                 },
-                Event::Mouse(mouse::Event::CursorLeft { .. }) => {
-                    if state.is_hovered {
-                        if let Some(start) = state.hover_start {
-                            if  !state.is_visible && now.duration_since(start) >= self.show_delay {
-                                state.is_visible = true;
-                                state.hover_start = None;
-                            }
-                        }
-                    } else {
-                        if let Some(start) = state.hide_start {
-                            if state.is_visible && now.duration_since(start) >= self.hide_delay {
-                                state.is_visible = false;
-                                state.hide_start = None;
-                            }
-                        }
-                    }
-                },
                 _ => {}
+            }
+
+            if let Some(start) = state.hover_start {
+                if !state.is_visible && now.duration_since(start) >= self.show_delay {
+                    state.is_visible = true;
+                    state.hover_start = None;
+                }
+            }
+            if let Some(start) = state.hide_start {
+                if state.is_visible && now.duration_since(start) >= self.hide_delay {
+                    state.is_visible = false;
+                    state.hide_start = None;
+                }
             }
 
             if state.is_visible {
@@ -342,7 +333,11 @@ where
     ) {
         let state = tree.state.downcast_ref::<HoverState>();
 
-        if state.is_visible {
+        let is_visible = state.is_visible || state.hover_start.map_or(false, |start| {
+            Instant::now().duration_since(start) >= self.show_delay
+        });
+
+        if is_visible {
             self.content.as_widget().draw(
                 &tree.children[0],
                 renderer,

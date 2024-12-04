@@ -1,21 +1,21 @@
 use crate::common::font_awesome::fa_icon_solid;
-use crate::common::{self, hover_area, movable_pin};
+use crate::common::{self, hover_area, movable_pin, pin};
+use super::draggable_window;
 
 use std::collections::HashMap;
 use std::time::Duration;
 
 use iced::{
-    event, window, Alignment, Element, Event, Length, Point, Rectangle, Size, Subscription, Theme
+    event, window, Alignment, Element, Event, Length, Point, Rectangle, Size, Subscription, Task
 };
 use iced::widget::{
     button, column, container, horizontal_space, row, stack, text, text_input
 };
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Scene {
     size: Size,
 
-    theme: Theme,
     edit_mode: bool,
 
     edit_window_bounds: Rectangle,
@@ -29,7 +29,6 @@ impl Default for Scene {
         Scene {
             size: Size::default(),
 
-            theme: Theme::default(),
             edit_mode: false,
 
             edit_window_bounds: Rectangle::default(),
@@ -37,32 +36,32 @@ impl Default for Scene {
 
             widgets: HashMap::from([
                 (0, Widget {
-                    view: |scene, widget| {
-                        text(format!("• ({:.2}, {:.2})",scene.size.width * widget.position.x, scene.size.height * widget.position.y))
+                    view: |widget| {
+                        text(format!("• ({:.2}, {:.2})", widget.position.x, widget.position.y))
                         .wrapping(text::Wrapping::None)
                         .into()
                     },
-                    options: |_, _| {},
+                    options: |_| {},
                     position: Point { x: 0.0, y: 0.0 },
                     show_options: false,
                 }),
                 (1, Widget {
-                    view: |scene, widget| {
-                        text(format!("• ({:.2}, {:.2})",scene.size.width * widget.position.x, scene.size.height * widget.position.y))
+                    view: |widget| {
+                        text(format!("• ({:.2}, {:.2})", widget.position.x, widget.position.y))
                         .wrapping(text::Wrapping::None)
                         .into()
                     },
-                    options: |_, _| {},
+                    options: |_| {},
                     position: Point { x: 0.1, y: 0.1 },
                     show_options: false,
                 }),
                 (2, Widget {
-                    view: |scene, widget| {
-                        text(format!("• ({:.2}, {:.2})",scene.size.width * widget.position.x, scene.size.height * widget.position.y))
+                    view: |widget| {
+                        text(format!("• ({:.2}, {:.2})", widget.position.x, widget.position.y))
                         .wrapping(text::Wrapping::None)
                         .into()
                     },
-                    options: |_, _| {},
+                    options: |_| {},
                     position: Point { x: 0.2, y: 0.2 },
                     show_options: false,
                 })
@@ -74,8 +73,8 @@ impl Default for Scene {
 
 #[derive(Debug, Clone)]
 struct Widget {
-    view: fn(&Scene, Widget) -> Element<'_, Message>,
-    options: fn(&Scene, Widget),
+    view: fn(Widget) -> Element<'static, Message>,
+    options: fn(Widget),
 
     position: Point,
     show_options: bool,
@@ -98,14 +97,6 @@ pub enum Message {
 }
 
 impl Scene {
-    pub fn title(&self) -> String {
-        String::from("Scene 1")
-    }
-
-    pub fn theme(&self) -> Theme {
-        self.theme.clone()
-    }
-
     fn reset_edit_window_bounds(&mut self) {
         let size = Size { width: 400f32, height: 200f32 };
         self.edit_window_bounds = Rectangle::new(
@@ -117,7 +108,7 @@ impl Scene {
         );
     }
 
-    pub fn update(&mut self, message: Message) {
+    pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::SetEditMode(edit_mode) => {
                 self.edit_mode = edit_mode;
@@ -125,6 +116,8 @@ impl Scene {
                 if !edit_mode {
                     self.reset_edit_window_bounds();
                 }
+
+                Task::none()
             },
 
             Message::WindowResized(size) => {
@@ -133,98 +126,72 @@ impl Scene {
                 if !self.edit_mode {
                     self.reset_edit_window_bounds();
                 }
+
+                Task::none()
             },
 
             Message::EditWindowDragEnded(position) => {
+                println!("EditWindowDragEnded: {:?}", position);
                 self.edit_window_bounds = Rectangle::new(
                     position,
                     self.edit_window_bounds.size(),
                 );
+                
+                Task::none()
             },
             Message::EditWindowSearchValueChanged(value) => {
                 self.edit_winow_search_value = value;
+                
+                Task::none()
             }
 
             Message::AddWidget => {
                 let x = rand::random::<f32>();
                 let y = rand::random::<f32>();
                 let widget = Widget {
-                    view: |scene, widget| {
-                        text(format!("• ({:.2}, {:.2})",scene.size.width * widget.position.x, scene.size.height * widget.position.y))
+                    view: |widget| {
+                        text(format!("• ({:.2}, {:.2})", widget.position.x, widget.position.y))
                         .wrapping(text::Wrapping::None)
                         .into()
                     },
-                    options: |_, _| {},
+                    options: |_| {},
                     position: Point { x, y },
                     show_options: false,
                 };
 
                 let id = self.widgets.len();
                 self.widgets.insert(id, widget);
+                
+                Task::none()
             },
             Message::WidgetDragEnded(id, position) => {
-                println!("Widget {} dragged to {:?}", id, position);
                 if let Some(widget) = self.widgets.get_mut(&id) {
                     widget.position = Point {
                         x: position.x / self.size.width,
                         y: position.y / self.size.height,
                     };
                 }
+                
+                Task::none()
             },
             Message::RemoveWidget(id) => {
                 self.widgets.remove(&id);
+                
+                Task::none()
             },
-            _ => {}
+            _ => {Task::none()}
         }
     }
 
-    pub fn view(&self) -> Element<Message> {
-        let edit_window: Option<Element<Message>> = if self.edit_mode {
-            let element: Element<Message> = movable_pin( 0,
-                container(
-                    column![
-                        row![
-                            text_input("Search...", &self.edit_winow_search_value)
-                            .on_input(Message::EditWindowSearchValueChanged)
-                            .on_submit(Message::None),
-                            horizontal_space(),
-                            button(fa_icon_solid("floppy-disk")),
-                            button(fa_icon_solid("square-xmark"))
-                            .style(button::danger),
-                        ],
-                        row![
-                            button("clock").style(button::text),
-                            button("panel").style(button::text),
-                            button("widget3").style(button::text),
-                            button("widget4").style(button::text),
-                            button("widget5").style(button::text),
-                            button("widget6").style(button::text),
-                            button("widget7").style(button::text),
-                        ]
-                        .height(Length::Fill)
-                        .width(Length::Fill)
-                        .align_y(Alignment::Center),
-                    ]
-                )
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .style(container::rounded_box)
-            )
-            .position(self.edit_window_bounds.position())
-            .width(self.edit_window_bounds.width)
-            .height(self.edit_window_bounds.height)
-            .on_drag_ended(move |_, position| Message::EditWindowDragEnded(position))
-            .into();
-            Some(element)
-        } else {
-            None
-        };
-
+    pub fn view(&self) -> Element<'static, Message> {
         stack![ 
             // widgets
             stack(
                 self.widgets.iter().map(|(id, widget)| {
-                    let mut element: Element<Message> = (widget.view)(self, widget.clone());
+                    let mut element: Element<Message> = (widget.view)(widget.clone());
+
+                    let x = widget.position.x * self.size.width;
+                    let y = widget.position.y * self.size.height;
 
                     element = if self.edit_mode {
                         movable_pin(*id, 
@@ -232,18 +199,20 @@ impl Scene {
                             .style(common::container::style::border)
                             .padding(4)
                         )
-                        .x(widget.position.x * self.size.width)
-                        .y(widget.position.y * self.size.height)
+                        .x(x)
+                        .y(y)
                         .on_drag_ended(Message::WidgetDragEnded)
                         .into()
                     } else {
-                        container(element)
-                        .padding(4)
+                        pin(container(element)
+                            .padding(4)
+                        )
+                        .x(x)
+                        .y(y)
                         .into()
                     };
 
                     element
-                    
                 }),
             )
             .height(Length::Fill)
@@ -276,17 +245,43 @@ impl Scene {
             .center_x(Length::Fill)
             .align_bottom(Length::Fill)
         ]
-        .push_maybe(edit_window)
+        .push_maybe(if self.edit_mode {
+            Some(
+                draggable_window(
+                row![
+                    text("clock"),
+                    text("panel"),
+                    text("widget3"),
+                    text("widget4"),
+                    text("widget5"),
+                    text("widget6"),
+                    text("widget7"),
+                ],
+                None::<Element<Message>>,
+                None::<Element<Message>>,
+                None::<Element<Message>>,
+                // text_input(&self.edit_winow_search_value, "Search").into(),
+                // text("Edit Window").into(),
+                // text("X").into(),
+                )
+                .position(self.edit_window_bounds.position())
+                .height(self.edit_window_bounds.size().height)
+                .width(self.edit_window_bounds.size().width)
+                .on_drag_ended(Message::EditWindowDragEnded)
+            )
+        } else {
+            None
+        })
         .height(Length::Fill)
         .width(Length::Fill)
         .into()
     }
 
-    pub fn subscribe(&self) -> Subscription<Message> {
+    pub fn subscribe() -> Subscription<crate::Message> {
         Subscription::batch(vec![
             event::listen_with(move |event, _status, _window| match event {
                 Event::Window(window::Event::Resized(size)) => {
-                    Some(Message::WindowResized(size))
+                    Some(crate::Message::WallpaperMessage(_window.to_string().parse().unwrap(), Message::WindowResized(size)))
                 },
                 _ => None,
             }),
