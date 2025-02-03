@@ -5,3 +5,5 @@ edition = "2021"
 
 [dependencies]
 core = { version = "0.1.0", path = "../core" }
+tokio = { version = "1.43.0", features = ["rt"] }
+tokio-macros = "2.5.0"

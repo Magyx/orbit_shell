@@ -1,92 +1,160 @@
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::sync::{Arc, Mutex};
-use std::thread;
+use std::sync::Arc;
 use std::time::Duration;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{UnixListener, UnixStream};
+use tokio::{fs, task};
+use tokio_util::sync::CancellationToken;
 
 pub const IPC_SOCKET: &str = "/tmp/orbit_shell.sock";
 
+#[derive(Debug)]
+pub enum IpcCommand {
+    Reload,
+    Exit,
+}
+
+impl std::str::FromStr for IpcCommand {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_lowercase().as_str() {
+            "reload" => Ok(IpcCommand::Reload),
+            "exit" => Ok(IpcCommand::Exit),
+            _ => Err(format!("Unknown command: {}", s)),
+        }
+    }
+}
+
 pub struct ShellCore {
-    should_exit: Arc<Mutex<bool>>,
+    cancelation_token: Arc<CancellationToken>,
 }
 
 impl ShellCore {
     pub fn new() -> Self {
         Self {
-            should_exit: Arc::new(Mutex::new(false)),
+            cancelation_token: Arc::new(CancellationToken::new()),
         }
     }
 
-    pub fn run(&self) {
-        let should_exit = Arc::clone(&self.should_exit);
+    pub async fn run(&self) {
+        let token = Arc::clone(&self.cancelation_token);
 
-        // Spawn IPC server in a separate thread
-        let ipc_thread = {
-            let should_exit_clone = Arc::clone(&should_exit);
-            thread::spawn(move || start_ipc_server(IPC_SOCKET, should_exit_clone))
-        };
+        let ipc_thread = tokio::task::spawn(start_ipc_server(token));
 
-        while !*should_exit.lock().unwrap() {
+        while !self.cancelation_token.is_cancelled() {
             self.handle_compositor_events();
             self.update_ui();
-            thread::sleep(Duration::from_millis(16));
+            tokio::time::sleep(Duration::from_millis(16)).await;
         }
 
-        ipc_thread.join().unwrap();
+        ipc_thread.await.unwrap();
     }
 
-    pub fn handle_compositor_events(&self) {
-        // TODO: Implement compositor event processing
+    fn handle_compositor_events(&self) {
+        // TODO: Implement any monitor disconnects
     }
 
-    pub fn update_ui(&self) {
-        // TODO: Implement UI rendering
+    fn update_ui(&self) {
+        // TODO: Call every ui draw from plugins
     }
 }
 
-fn start_ipc_server(socket_path: &str, should_exit: Arc<Mutex<bool>>) {
-    let _ = std::fs::remove_file(socket_path);
-    let listener = UnixListener::bind(socket_path).expect("Failed to bind IPC socket");
+pub async fn send_command(command: &str) -> Result<String, String> {
+    match UnixStream::connect(IPC_SOCKET).await {
+        Ok(mut stream) => {
+            stream
+                .write_all(command.as_bytes())
+                .await
+                .map_err(|e| format!("Failed to send command: {}", e))?;
+            stream
+                .write_all(b"\n")
+                .await
+                .map_err(|e| format!("Failed to send newline: {}", e))?;
 
-    println!("IPC Server running at {}", socket_path);
+            let mut response = String::new();
+            stream
+                .read_to_string(&mut response)
+                .await
+                .map_err(|e| format!("Failed to read response: {}", e))?;
+            Ok(response.trim_end().to_string())
+        }
+        Err(e) => Err(format!("Failed to connect to IPC server: {}", e)),
+    }
+}
 
-    for stream in listener.incoming() {
-        match stream {
-            Ok(stream) => {
-                let should_exit_clone = Arc::clone(&should_exit);
-                thread::spawn(move || handle_client(stream, should_exit_clone));
+async fn start_ipc_server(token: Arc<CancellationToken>) {
+    _ = fs::remove_file(IPC_SOCKET).await;
+
+    let listener = match UnixListener::bind(IPC_SOCKET) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("Failed to bind IPC socket: {e}");
+            return;
+        }
+    };
+
+    println!("IPC Server running at {IPC_SOCKET}");
+
+    loop {
+        if token.is_cancelled() {
+            break;
+        }
+
+        tokio::select! {
+            accept_res = listener.accept() => {
+                match accept_res {
+                    Ok((stream, _addr)) => {
+                        let token = Arc::clone(&token);
+                        task::spawn(async move {
+                            handle_client_async(stream, token).await;
+                        });
+                    }
+                    Err(e) => {
+                        eprintln!("IPC connection failed: {e}");
+                        break;
+                    }
+                }
             }
-            Err(e) => eprintln!("IPC connection failed: {}", e),
-        }
-    }
-}
 
-fn handle_client(stream: UnixStream, should_exit: Arc<Mutex<bool>>) {
-    let reader = BufReader::new(&stream);
-    for line in reader.lines() {
-        match line {
-            Ok(msg) => {
-                let response = process_command(msg, Arc::clone(&should_exit));
-                let _ = stream.try_clone().unwrap().write_all(response.as_bytes());
+            _ = tokio::time::sleep(Duration::from_millis(31)) => {
             }
-            Err(e) => eprintln!("Failed to read IPC message: {}", e),
         }
     }
+
+    println!("IPC server shutting down");
 }
 
-fn process_command(command: String, should_exit: Arc<Mutex<bool>>) -> String {
-    match command.as_str() {
-        "reload" => {
-            println!("Reloading configuration...");
-            "Configuration reloaded\n".to_string()
+async fn handle_client_async(mut stream: UnixStream, token: Arc<CancellationToken>) {
+    let (reader, mut writer) = stream.split();
+    let mut buf_reader = BufReader::new(reader);
+    let mut line = String::new();
+
+    while let Ok(n) = buf_reader.read_line(&mut line).await {
+        if n == 0 {
+            break;
         }
-        "exit" => {
-            println!("Exiting shell...");
-            *should_exit.lock().unwrap() = true;
-            "Exiting...\n".to_string()
+
+        let command_str = line.trim();
+        let response = match command_str.parse::<IpcCommand>() {
+            Ok(cmd) => match cmd {
+                IpcCommand::Reload => {
+                    println!("Reloading configuration...");
+                    "Configuration reloaded\n".to_string()
+                }
+                IpcCommand::Exit => {
+                    println!("Exiting shell...");
+                    token.cancel();
+                    "Exited\n".to_string()
+                }
+            },
+            Err(err) => format!("{err}\n"),
+        };
+
+        if let Err(e) = writer.write_all(response.as_bytes()).await {
+            eprintln!("Failed to write to client: {e}");
+            break;
         }
-        _ => format!("Unknown command: {}\n", command),
+
+        line.clear();
     }
 }
-
-    

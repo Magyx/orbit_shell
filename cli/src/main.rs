@@ -1,18 +1,21 @@
 use core::{self, ShellCore};
-use std::{env, fs};
+use std::env;
 
-fn main() {
+#[tokio::main]
+async fn main() {
     let args: Vec<String> = env::args().collect();
 
-    if fs::exists(core::IPC_SOCKET).unwrap_or(false) && args.len() == 1 {
-        print!("Orbit seems to be already running!\nIf this is not the case remove '/tmp/orbit_shell.sock'.");
-        return;
-    }
-
     if args.len() > 1 {
-        println!("{}", args[1..].join(" "));
+        if !std::path::Path::new(core::IPC_SOCKET).exists() {
+            eprintln!("Orbit is not running!\nPlease start it first by running without arguments or options!");
+            return;
+        }
+        match core::send_command(&args[1..].join(" ")).await {
+            Ok(response) => println!("{}", response),
+            Err(err) => eprintln!("{}", err),
+        }
     } else {
         let core = ShellCore::new();
-        core.run();
+        core.run().await;
     }
 }
