@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+config = { version = "0.1.0", path = "../config" }
+notify = "8.0.0"
 tokio = { version = "1.43.0", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "time"] }
 tokio-macros = "2.5.0"
 tokio-util = "0.7.13"

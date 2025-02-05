@@ -1,21 +1,25 @@
-use core::{self, ShellCore};
-use std::env;
+use std::path::PathBuf;
+use clap::Parser;
+
+#[derive(Parser)]
+struct Args {
+    commmand: Option<config::Command>,
+
+    #[arg(long, value_name = "config")]
+    config: Option<PathBuf>,
+}
 
 #[tokio::main]
 async fn main() {
-    let args: Vec<String> = env::args().collect();
+    let args: Args = Args::parse();
 
-    if args.len() > 1 {
-        if !std::path::Path::new(core::IPC_SOCKET).exists() {
-            eprintln!("Orbit is not running!\nPlease start it first by running without arguments or options!");
-            return;
-        }
-        match core::send_command(&args[1..].join(" ")).await {
+    if args.commmand.is_some() {
+        match core::ipc::send_command(args.commmand.unwrap()).await {
             Ok(response) => println!("{}", response),
             Err(err) => eprintln!("{}", err),
         }
     } else {
-        let core = ShellCore::new();
-        core.run().await;
+        let mut shell = core::DesktopShell::new(args.config);
+        shell.run().await;
     }
 }
