@@ -1,4 +1,4 @@
 [workspace]
 resolver = "2"
 
-members = [ "cli", "config", "core" ]
+members = [ "cli", "config", "core" , "ui"]
