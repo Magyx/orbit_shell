@@ -1,5 +1,7 @@
 [workspace]
-members = [
-  "cli",
-  "core",
-]
+resolver = "3"
+members = ["cli", "core", "module"]
+
+[patch.crates-io]
+iced_layershell = { git = "https://github.com/Magyx/exwlshelleventloop.git", branch = "generic_macro_fix" }
+iced_layershell_macros = { git = "https://github.com/Magyx/exwlshelleventloop.git", branch = "generic_macro_fix", package = "iced_layershell_macros" }

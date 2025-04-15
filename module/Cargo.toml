@@ -1,0 +1,10 @@
+[package]
+name = "module"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+iced = { version = "0.13.1", features = ["advanced"] }
+iced_layershell = "0.13.5"
+serde = { version = "1.0.219", features = ["derive"] }
+toml = "0.8.20"
