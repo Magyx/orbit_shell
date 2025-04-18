@@ -1,45 +1,33 @@
 #![allow(unused_macros)]
 #[macro_export]
 macro_rules! orbit_module {
-    (
-        name = $name:literal,
-        spawn_on_startup = $spawn:literal,
-        app = $app_ty:ty
-        $(, commands = [$($cmd:literal),* $(,)?])?
-        $(,)?
-    ) => {
-        $crate::orbit_module!(@generate
-            name = $name,
-            app = $app_ty,
-            spawn = $spawn,
-            $(commands = [$($cmd),*])?
-        );
+    (@unwrap_or_false $val:literal) => {
+        $val
+    };
+    (@unwrap_or_false) => {
+        false
+    };
+
+    (@vec_of_strings $($cmd:literal),*) => {
+        vec![$($cmd.to_string()),*]
+    };
+    (@vec_of_strings) => {
+        Vec::new()
     };
 
     (
-        name = $name:literal,
-        app = $app_ty:ty
-        $(, commands = [$($cmd:literal),* $(,)?])?
+        name     = $name:literal,
+        app      = $app_ty:ty
+        $(, spawn_on_startup = $spawn:literal )?
+        $(, commands = [$($cmd:literal),* $(,)?] )?
         $(,)?
-    ) => {
-        $crate::orbit_module!(@generate
-            name = $name,
-            app = $app_ty,
-            spawn = false,
-            $(commands = [$($cmd),*])?
-        );
-    };
-
-    (@generate
-        name = $name:literal,
-        app = $app_ty:ty,
-        spawn = $spawn:literal,
-        $(commands = [$($cmd:literal),*])?
     ) => {
         mod __orbit_internal {
-            use std::thread::JoinHandle;
             use iced_layershell::MultiApplication;
-            use $crate::internal::{OrbitModuleSpec, ModuleManifest, ModuleHandle, AppModuleHandle, Relay, OrbitAdapter};
+            use std::thread::JoinHandle;
+            use $crate::internal::{
+                AppModuleHandle, ModuleHandle, ModuleManifest, OrbitAdapter, OrbitModuleSpec, Relay,
+            };
 
             pub struct ModuleInstance;
 
@@ -48,8 +36,8 @@ macro_rules! orbit_module {
                     ModuleManifest {
                         name: $name.into(),
                         library: concat!($name, ".so").into(),
-                        commands: vec![$($($cmd.to_string()),*)?],
-                        spawn_on_startup: $spawn,
+                        spawn_on_startup: $crate::orbit_module!(@unwrap_or_false $($spawn)?),
+                        commands: $crate::orbit_module!(@vec_of_strings $($($cmd),*)?),
                     }
                 }
 
@@ -62,7 +50,8 @@ macro_rules! orbit_module {
                 }
 
                 fn spawn(&self, cfg: &toml::Value) -> (Box<dyn ModuleHandle>, JoinHandle<()>) {
-                    let parsed = <$app_ty as $crate::OrbitApp>::parse_config(cfg).expect("Invalid config");
+                    let parsed =
+                        <$app_ty as $crate::OrbitApp>::parse_config(cfg).expect("Invalid config");
                     let (app, task) = <$app_ty as $crate::OrbitApp>::new(parsed);
                     let relay: Relay<<$app_ty as $crate::OrbitApp>::Message> = Relay::new();
                     let handle = AppModuleHandle::new(relay.sender().clone());
