@@ -1,5 +1,5 @@
 [workspace]
-members = ["cli", "core", "module", "xtask"]
+members = ["cli", "core", "module", "modules/wallpaper", "xtask"]
 resolver = "3"
 
 [patch.crates-io]

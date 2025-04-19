@@ -24,16 +24,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .to_string_lossy();
 
             let so_src = target_dir.join(format!("lib{module_name}.so"));
-            let toml_src = module_path.join(format!("{module_name}.toml"));
 
             let so_dst = config_modules_dir.join(format!("{module_name}.so"));
-            let toml_dst = config_modules_dir.join(format!("{module_name}.toml"));
 
             println!("> Copying {so_src:?} -> {so_dst:?}");
-            println!("> Copying {toml_src:?} -> {toml_dst:?}");
 
             fs::copy(&so_src, &so_dst)?;
-            fs::copy(&toml_src, &toml_dst)?;
         }
     }
 
