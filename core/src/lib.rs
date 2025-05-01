@@ -1,7 +1,6 @@
-use std::path::PathBuf;
-
-use ipc::start_ipc_listener;
+use ipc::{IpcCommand, IpcRequest, IpcResponse};
 use module_loader::LoadedModule;
+use std::path::PathBuf;
 
 mod config;
 mod dialog;
@@ -15,7 +14,7 @@ pub async fn run(config_path: Option<PathBuf>) {
         None => path::xdg_config_home(),
     };
 
-    let (ipc_task, mut ipc_rx) = start_ipc_listener();
+    let (ipc_task, mut ipc_rx) = ipc::start_listener();
 
     let (mut config_value, mut modules) = helpers::validate(&config_dir, &mut ipc_rx).await;
 
@@ -27,9 +26,12 @@ pub async fn run(config_path: Option<PathBuf>) {
 
     println!("Orbit started. Press CTRL+C to exit.");
     loop {
-        match ipc_rx.recv().await {
-            Some(cmd) => match cmd {
-                ipc::IpcCommand::Reload => match config::load_config(&config_dir) {
+        if let Some(req) = ipc_rx.recv().await {
+            let IpcRequest { cmd, responder } = req;
+            let response = IpcResponse::Ok;
+
+            match cmd {
+                IpcCommand::Reload => match config::load_config(&config_dir) {
                     Ok(new_config) => {
                         for m in modules.iter_mut() {
                             if let Some(handle) = m.handle.as_ref() {
@@ -43,7 +45,7 @@ pub async fn run(config_path: Option<PathBuf>) {
                         eprintln!("Failed to reload config: {e}");
                     }
                 },
-                ipc::IpcCommand::Toggle { module } => {
+                IpcCommand::Toggle { module } => {
                     match modules
                         .iter_mut()
                         .find(|m| m.module.manifest().name == module)
@@ -62,9 +64,12 @@ pub async fn run(config_path: Option<PathBuf>) {
                         }
                     }
                 }
-                ipc::IpcCommand::Exit => break,
-            },
-            None => break,
+                IpcCommand::Exit => break,
+            }
+
+            let _ = responder.send(response);
+        } else {
+            break;
         }
     }
 

@@ -3,6 +3,7 @@ use crate::config;
 use crate::dialog;
 use crate::module_loader;
 use ipc::IpcCommand;
+use ipc::IpcRequest;
 use std::path::PathBuf;
 use std::process;
 use tokio::sync::mpsc::Receiver;
@@ -51,7 +52,7 @@ async fn try_validate(
 
 pub async fn validate(
     config_dir: &PathBuf,
-    ipc_rx: &mut Receiver<IpcCommand>,
+    ipc_rx: &mut Receiver<IpcRequest>,
 ) -> (serde_yaml::Value, Vec<Box<LoadedModule>>) {
     loop {
         match try_validate(config_dir).await {
@@ -60,10 +61,15 @@ pub async fn validate(
                 let handle = dialog::show(dialog::Kind::Error(errors));
 
                 match ipc_rx.recv().await {
-                    Some(IpcCommand::Exit) | None => process::exit(0),
-                    Some(_) => {
-                        handle.abort();
+                    Some(req) => {
+                        let _ = req.responder.send(ipc::IpcResponse::Ok);
+
+                        match req.cmd {
+                            IpcCommand::Exit => process::exit(0),
+                            _ => handle.abort(),
+                        }
                     }
+                    None => process::exit(0),
                 }
             }
         }
