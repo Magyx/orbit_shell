@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 module = { path = "../module" }
+ipc = { path = "../ipc" }
 
 libloading = "0.8.6"
 serde = { version = "1.0.219", features = ["derive"] }

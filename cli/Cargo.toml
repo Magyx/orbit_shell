@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 core = { path = "../core" }
+ipc = { path = "../ipc" }
 
 clap = { version = "4.5.35", features = ["derive"] }
 tokio = { version = "1.44.2", features = ["rt"] }

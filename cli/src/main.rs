@@ -1,8 +1,6 @@
 use clap::{Parser, Subcommand};
-use core::{
-    self,
-    ipc::{self, IpcCommand},
-};
+use core;
+use ipc::{self, IpcCommand};
 use std::path::PathBuf;
 
 #[derive(Parser)]

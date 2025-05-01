@@ -6,7 +6,6 @@ use module_loader::LoadedModule;
 mod config;
 mod dialog;
 mod helpers;
-pub mod ipc;
 mod module_loader;
 mod path;
 

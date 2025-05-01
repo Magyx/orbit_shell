@@ -1,8 +1,8 @@
 use crate::LoadedModule;
 use crate::config;
 use crate::dialog;
-use crate::ipc::IpcCommand;
 use crate::module_loader;
+use ipc::IpcCommand;
 use std::path::PathBuf;
 use std::process;
 use tokio::sync::mpsc::Receiver;
