@@ -24,11 +24,17 @@ pub async fn run(config_path: Option<PathBuf>) {
         }
     }
 
+    let mut dialog_handle: Option<dialog::DialogHandle> = None;
+
     println!("Orbit started. Press CTRL+C to exit.");
     loop {
         if let Some(req) = ipc_rx.recv().await {
             let IpcRequest { cmd, responder } = req;
             let response = IpcResponse::Ok;
+
+            if let Some(handle) = dialog_handle.take() {
+                handle.stop();
+            }
 
             match cmd {
                 IpcCommand::Reload => match config::load_config(&config_dir) {
@@ -41,8 +47,9 @@ pub async fn run(config_path: Option<PathBuf>) {
                         config_value = new_config;
                         println!("Config reloaded")
                     }
-                    Err(e) => {
-                        eprintln!("Failed to reload config: {e}");
+                    Err(errors) => {
+                        eprintln!("Errors in config during reload.");
+                        dialog_handle = Some(dialog::show(dialog::Kind::Error(vec![errors])));
                     }
                 },
                 IpcCommand::Toggle { module } => {

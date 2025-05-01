@@ -1,8 +1,6 @@
+use crate::dialog;
 use std::io::Write;
-use std::sync::{Arc, Mutex};
 use std::{fs, path::PathBuf};
-
-use tokio::sync::oneshot;
 
 pub fn ensure_modules_dir(config_dir: &PathBuf) -> Result<(), String> {
     let modules_dir = config_dir.join("modules");
@@ -37,23 +35,17 @@ pub async fn ensure_config_file(config_dir: &PathBuf) -> Result<PathBuf, String>
                     .join("\n")
             );
 
-            let (tx, rx) = oneshot::channel();
-            let tx = Arc::new(Mutex::new(Some(tx)));
-            let set = |r| {
-                let tx = Arc::clone(&tx);
-                Some(Box::new(move || {
-                    let _ = tx.lock().unwrap().take().map(|t| t.send(r));
-                }) as Box<dyn FnOnce() + Send>)
-            };
-            crate::dialog::show(crate::dialog::Kind::Confirmation {
+            let ctx = dialog::ConfirmCtx::new();
+            let handle = dialog::show(dialog::Kind::Confirmation {
                 message,
-                on_yes: set(true),
-                on_no: set(false),
+                ctx: ctx.clone(),
             });
 
-            if !rx.await.unwrap_or(false) {
+            if !ctx.confirmed().await {
+                handle.stop();
                 return Err("Aborted due to unexpected files in config directory.".into());
             }
+            handle.stop();
         }
     } else {
         fs::create_dir_all(config_dir)

@@ -66,7 +66,7 @@ pub async fn validate(
 
                         match req.cmd {
                             IpcCommand::Exit => process::exit(0),
-                            _ => handle.abort(),
+                            _ => handle.stop(),
                         }
                     }
                     None => process::exit(0),
