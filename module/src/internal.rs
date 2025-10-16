@@ -68,6 +68,12 @@ impl<M: Send> Relay<M> {
     }
 }
 
+impl<M: Send> Default for Relay<M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[allow(dead_code)]
 pub struct AppModuleHandle<M> {
     tx: Sender<OrbitMessage<M>>,

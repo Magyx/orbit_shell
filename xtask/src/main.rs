@@ -1,11 +1,11 @@
-use std::{env, fs, path::PathBuf, process::Command};
+use std::{env, ffi::OsString, fs, path::PathBuf, process::Command};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let profile = "release";
+    let (profile, package, pass_through_args) = parse_args()?;
 
-    build_workspace(profile)?;
+    build_workspace(&profile)?;
 
-    let target_dir = project_root().join("target").join(profile);
+    let target_dir = project_root().join("target").join(&profile);
     let modules_dir = project_root().join("modules");
     let config_modules_dir = xdg_config_home().join("modules");
 
@@ -33,8 +33,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    run_package("cli")?;
+    if let Some(pkg) = package.as_deref() {
+        run_package(pkg, &pass_through_args)?;
+    }
     Ok(())
+}
+
+type Args = (String, Option<String>, Vec<OsString>);
+
+fn parse_args() -> Result<Args, Box<dyn std::error::Error>> {
+    let mut profile = String::from("release");
+    let mut package: Option<String> = None;
+    let mut pass_through: Vec<OsString> = Vec::new();
+
+    let mut args = env::args_os().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--" {
+            pass_through.extend(args);
+            break;
+        } else if arg == "--profile" {
+            let val = args.next().ok_or("--profile requires a value")?;
+            profile = val.to_string_lossy().into_owned();
+        } else if arg == "--package" || arg == "-p" {
+            let val = args.next().ok_or("--package/-p requires a value")?;
+            package = Some(val.to_string_lossy().into_owned());
+        } else if let Some(s) = arg.to_str() {
+            if s.starts_with('-') {
+                eprintln!("(warning) unrecognized flag: {s}");
+            } else if package.is_none() {
+                package = Some(s.to_string());
+            } else {
+                pass_through.push(arg);
+            }
+        } else {
+            pass_through.push(arg);
+        }
+    }
+
+    Ok((profile, package, pass_through))
 }
 
 fn build_workspace(profile: &str) -> Result<(), Box<dyn std::error::Error>> {
@@ -42,7 +78,7 @@ fn build_workspace(profile: &str) -> Result<(), Box<dyn std::error::Error>> {
 
     let status = Command::new(cargo)
         .current_dir(project_root())
-        .args(&["build", "--workspace", "--profile", profile])
+        .args(["build", "--workspace", "--profile", profile])
         .status()?;
 
     if !status.success() {
@@ -52,15 +88,13 @@ fn build_workspace(profile: &str) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn run_package(package: &str) -> Result<(), Box<dyn std::error::Error>> {
+fn run_package(package: &str, pass_args: &[OsString]) -> Result<(), Box<dyn std::error::Error>> {
     let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
-
-    let args = std::env::args_os().skip(2);
 
     let status = Command::new(cargo)
         .current_dir(project_root())
-        .args(&["run", "-p", package, "--"])
-        .args(args)
+        .args(["run", "-p", package, "--"])
+        .args(pass_args)
         .status()?;
 
     if !status.success() {

@@ -36,7 +36,7 @@ impl Drop for LoadedModule {
     }
 }
 
-pub fn load_modules(config_dir: &Path) -> Result<Vec<Box<LoadedModule>>, String> {
+pub fn load_modules(config_dir: &Path) -> Result<Vec<LoadedModule>, String> {
     let modules_dir = config_dir.join("modules");
     let mut loaded = vec![];
 
@@ -58,12 +58,12 @@ pub fn load_modules(config_dir: &Path) -> Result<Vec<Box<LoadedModule>>, String>
 
             println!("Loaded module: {}", module.manifest().name);
 
-            loaded.push(Box::new(LoadedModule {
+            loaded.push(LoadedModule {
                 module,
                 handle: None,
                 join_handle: None,
                 _library: library,
-            }));
+            });
         }
     }
 

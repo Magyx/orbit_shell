@@ -1,8 +1,9 @@
 use crate::dialog;
 use std::io::Write;
+use std::path::Path;
 use std::{fs, path::PathBuf};
 
-pub fn ensure_modules_dir(config_dir: &PathBuf) -> Result<(), String> {
+pub fn ensure_modules_dir(config_dir: &Path) -> Result<(), String> {
     let modules_dir = config_dir.join("modules");
 
     fs::create_dir_all(&modules_dir)
@@ -64,7 +65,7 @@ pub async fn ensure_config_file(config_dir: &PathBuf) -> Result<PathBuf, String>
     Ok(config_path)
 }
 
-pub fn load_config(config_dir: &PathBuf) -> Result<serde_yaml::Value, String> {
+pub fn load_config(config_dir: &Path) -> Result<serde_yaml::Value, String> {
     let config_path = config_dir.join("config.yaml");
 
     let config_content = fs::read_to_string(&config_path)

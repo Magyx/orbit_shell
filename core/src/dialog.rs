@@ -169,11 +169,15 @@ impl MultiApplication for Dialog {
     fn update(&mut self, message: Self::Message) -> iced::Task<Self::Message> {
         match message {
             Message::Yes => {
-                self.ctx.as_mut().map(|ctx| ctx.yes());
+                if let Some(ctx) = self.ctx.as_mut() {
+                    ctx.yes()
+                }
                 iced::exit()
             }
             Message::No => {
-                self.ctx.as_mut().map(|ctx| ctx.no());
+                if let Some(ctx) = self.ctx.as_mut() {
+                    ctx.no()
+                }
                 iced::exit()
             }
             Message::CheckShutdown => {
@@ -194,7 +198,7 @@ impl MultiApplication for Dialog {
         let errors = self
             .messages
             .iter()
-            .map(|e| text(e))
+            .map(text)
             .fold(column!().spacing(2), |col, line| col.push(line));
 
         let buttons = self.ctx.as_ref().map(|_| {

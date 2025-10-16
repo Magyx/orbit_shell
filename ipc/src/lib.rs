@@ -64,10 +64,7 @@ pub fn send_blocking(cmd: &IpcCommand) -> std::io::Result<()> {
 pub async fn get_listener() -> Option<UnixListener> {
     let _ = fs::remove_file(SOCKET).await;
 
-    match UnixListener::bind(SOCKET) {
-        Ok(l) => Some(l),
-        Err(_) => None,
-    }
+    UnixListener::bind(SOCKET).ok()
 }
 
 pub fn start_listener() -> (JoinHandle<()>, mpsc::Receiver<IpcRequest>) {
@@ -128,10 +125,10 @@ pub fn start_listener() -> (JoinHandle<()>, mpsc::Receiver<IpcRequest>) {
                     continue;
                 }
             };
-            if let Err(e) = stream.write_all(&resp).await {
-                if e.kind() != ErrorKind::BrokenPipe {
-                    eprintln!("IPC: write error: {e}");
-                }
+            if let Err(e) = stream.write_all(&resp).await
+                && e.kind() != ErrorKind::BrokenPipe
+            {
+                eprintln!("IPC: write error: {e}");
             }
             let _ = stream.shutdown().await;
         }

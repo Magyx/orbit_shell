@@ -27,57 +27,53 @@ pub async fn run(config_path: Option<PathBuf>) {
     let mut dialog_handle: Option<dialog::DialogHandle> = None;
 
     println!("Orbit started. Press CTRL+C to exit.");
-    loop {
-        if let Some(req) = ipc_rx.recv().await {
-            let IpcRequest { cmd, responder } = req;
-            let response = IpcResponse::Ok;
+    while let Some(req) = ipc_rx.recv().await {
+        let IpcRequest { cmd, responder } = req;
+        let response = IpcResponse::Ok;
 
-            if let Some(handle) = dialog_handle.take() {
-                handle.stop();
-            }
+        if let Some(handle) = dialog_handle.take() {
+            handle.stop();
+        }
 
-            match cmd {
-                IpcCommand::Reload => match config::load_config(&config_dir) {
-                    Ok(new_config) => {
-                        for m in modules.iter_mut() {
-                            if let Some(handle) = m.handle.as_ref() {
-                                handle.update_config(&new_config);
-                            }
+        match cmd {
+            IpcCommand::Reload => match config::load_config(&config_dir) {
+                Ok(new_config) => {
+                    for m in modules.iter_mut() {
+                        if let Some(handle) = m.handle.as_ref() {
+                            handle.update_config(&new_config);
                         }
-                        config_value = new_config;
-                        println!("Config reloaded")
                     }
-                    Err(errors) => {
-                        eprintln!("Errors in config during reload.");
-                        dialog_handle = Some(dialog::show(dialog::Kind::Error(vec![errors])));
+                    config_value = new_config;
+                    println!("Config reloaded")
+                }
+                Err(errors) => {
+                    eprintln!("Errors in config during reload.");
+                    dialog_handle = Some(dialog::show(dialog::Kind::Error(vec![errors])));
+                }
+            },
+            IpcCommand::Toggle { module } => {
+                match modules
+                    .iter_mut()
+                    .find(|m| m.module.manifest().name == module)
+                {
+                    Some(m) => {
+                        if m.handle.is_some() {
+                            println!("Closing '{module}'");
+                            m.stop();
+                        } else {
+                            println!("Showing '{module}'");
+                            m.start(&config_value);
+                        }
                     }
-                },
-                IpcCommand::Toggle { module } => {
-                    match modules
-                        .iter_mut()
-                        .find(|m| m.module.manifest().name == module)
-                    {
-                        Some(m) => {
-                            if m.handle.is_some() {
-                                println!("Closing '{module}'");
-                                m.stop();
-                            } else {
-                                println!("Showing '{module}'");
-                                m.start(&config_value);
-                            }
-                        }
-                        None => {
-                            eprintln!("No loaded module named '{module}'");
-                        }
+                    None => {
+                        eprintln!("No loaded module named '{module}'");
                     }
                 }
-                IpcCommand::Exit => break,
             }
-
-            let _ = responder.send(response);
-        } else {
-            break;
+            IpcCommand::Exit => break,
         }
+
+        let _ = responder.send(response);
     }
 
     for m in modules.iter_mut() {

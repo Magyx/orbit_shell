@@ -1,5 +1,4 @@
 use clap::{Parser, Subcommand};
-use core;
 use ipc::{self, IpcCommand, IpcResponse};
 use std::{io::ErrorKind, path::PathBuf};
 
