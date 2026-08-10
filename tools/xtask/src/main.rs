@@ -23,7 +23,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .expect("module name missing")
                 .to_string_lossy();
 
-            let so_src = target_dir.join(format!("lib{module_name}.so"));
+            let so_src = target_dir.join(format!("lib{module_name}.so").replace("-", "_"));
 
             let so_dst = config_modules_dir.join(format!("{module_name}.so"));
 
