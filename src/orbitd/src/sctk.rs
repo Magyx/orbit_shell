@@ -17,18 +17,6 @@ use wayland_client::{
 
 use crate::event::OrbitMessage;
 
-pub fn take_erased_from_message(evt: &ui::sctk::SctkEvent) -> Option<orbit_api::ErasedMsg> {
-    if let ui::sctk::SctkEvent::Message(arc) = evt {
-        let mut guard = arc.lock().unwrap();
-        guard
-            .take()
-            .and_then(|boxed| boxed.downcast::<orbit_api::ErasedMsg>().ok())
-            .map(|bx| *bx)
-    } else {
-        None
-    }
-}
-
 pub struct OrbitHandler;
 
 impl handler::SctkHandler<OrbitMessage> for OrbitHandler {

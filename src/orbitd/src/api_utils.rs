@@ -1,4 +1,4 @@
-use orbit_api::{BoxFuture, BoxStreamFactory, ErasedMsg, Subscription, Task};
+use orbit_api::{AnyMsg, BoxStreamFactory, MsgFactory, Subscription, Task};
 
 pub enum Action {
     ExitOrbit,
@@ -12,17 +12,18 @@ pub struct UnraveledTask {
     exit_orbit: bool,
     exit_module: bool,
     redraw_module: bool,
-
-    pub tasks: Option<Vec<BoxFuture<ErasedMsg>>>,
 }
-
 impl UnraveledTask {
+    pub fn merge(&mut self, other: Self) {
+        self.exit_orbit |= other.exit_orbit;
+        self.exit_module |= other.exit_module;
+        self.redraw_module |= other.redraw_module;
+    }
+
     pub fn action(&mut self) -> Action {
         if self.exit_orbit {
-            self.tasks.take();
             Action::ExitOrbit
         } else if self.exit_module {
-            self.tasks.take();
             Action::ExitModule
         } else if self.redraw_module {
             Action::RedrawModule
@@ -32,23 +33,23 @@ impl UnraveledTask {
     }
 }
 
-pub fn unravel_task(shown: bool, t: Task<ErasedMsg>) -> (UnraveledTask, bool) {
-    fn unravel_task_internal(
+pub fn unravel_task(shown: bool, t: Task<AnyMsg>) -> (UnraveledTask, ui::task::Task<AnyMsg>) {
+    fn go(
         shown: bool,
-        t: Task<ErasedMsg>,
+        t: Task<AnyMsg>,
         ut: &mut UnraveledTask,
-        redraw: &mut bool,
+        out: &mut Vec<ui::task::Task<AnyMsg>>,
     ) {
         match t {
             Task::None => (),
             Task::Batch(tasks) => {
                 for task in tasks {
-                    unravel_task_internal(shown, task, ut, redraw);
+                    go(shown, task, ut, out);
                 }
             }
             Task::RedrawTarget => {
                 if shown {
-                    *redraw = true
+                    out.push(ui::task::Task::redraw())
                 }
             }
             Task::RedrawModule => {
@@ -58,24 +59,29 @@ pub fn unravel_task(shown: bool, t: Task<ErasedMsg>) -> (UnraveledTask, bool) {
             }
             Task::ExitModule => ut.exit_module = true,
             Task::ExitOrbit => ut.exit_orbit = true,
-            Task::Spawn(pin) => ut.tasks.get_or_insert_default().push(pin),
+            Task::Ui(t) => out.push(t),
         }
     }
 
-    let mut utask = UnraveledTask::default();
-    let mut redraw = false;
-    unravel_task_internal(shown, t, &mut utask, &mut redraw);
-    (utask, redraw)
+    let mut ut = UnraveledTask::default();
+    let mut out = Vec::new();
+    go(shown, t, &mut ut, &mut out);
+
+    if ut.exit_orbit || ut.exit_module {
+        out.clear();
+    }
+
+    (ut, ui::task::Task::batch(out))
 }
 
 #[derive(Default)]
 pub struct UnraveledSub {
-    pub subs: Vec<Subscription<ErasedMsg>>,
-    pub streams: Vec<BoxStreamFactory<ErasedMsg>>,
+    pub subs: Vec<Subscription<MsgFactory>>,
+    pub streams: Vec<BoxStreamFactory<MsgFactory>>,
 }
 
-pub fn unravel_sub(s: orbit_api::Subscription<ErasedMsg>) -> UnraveledSub {
-    fn unravel_sub_internal(s: orbit_api::Subscription<ErasedMsg>, us: &mut UnraveledSub) {
+pub fn unravel_sub(s: orbit_api::Subscription<MsgFactory>) -> UnraveledSub {
+    fn unravel_sub_internal(s: orbit_api::Subscription<MsgFactory>, us: &mut UnraveledSub) {
         use orbit_api::Subscription::*;
         match s {
             None => (),

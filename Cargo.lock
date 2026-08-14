@@ -1921,7 +1921,7 @@ name = "orbit-macros"
 version = "0.1.0"
 dependencies = [
  "quote",
- "syn 2.0.117",
+ "syn 3.0.3",
 ]
 
 [[package]]
@@ -2206,9 +2206,9 @@ dependencies = [
 
 [[package]]
 name = "quote"
-version = "1.0.45"
+version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41f2619966050689382d2b44f664f4bc593e129785a36d6ee376ddf37259b924"
+checksum = "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
 dependencies = [
  "proc-macro2",
 ]
@@ -2830,6 +2830,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "syn"
+version = "3.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "53e9bae58849f64dfa4f5d5ae372c8341f7305f82a3868709269343628b659a3"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "unicode-ident",
+]
+
+[[package]]
 name = "sync_wrapper"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3137,7 +3148,7 @@ dependencies = [
 [[package]]
 name = "ui"
 version = "0.1.0"
-source = "git+https://github.com/Magyx/ui_lib.git?rev=751dfb24c8c13e54f0c262a70c512e015bf848fe#751dfb24c8c13e54f0c262a70c512e015bf848fe"
+source = "git+https://github.com/Magyx/ui_lib.git?rev=448d3c1ed2c80e113508dccd12bbc131a1c8ad97#448d3c1ed2c80e113508dccd12bbc131a1c8ad97"
 dependencies = [
  "bytemuck",
  "calloop",
@@ -3145,8 +3156,19 @@ dependencies = [
  "pollster",
  "smithay-client-toolkit",
  "smol_str",
+ "tracing",
+ "ui-macros",
  "wayland-backend",
  "wgpu",
+]
+
+[[package]]
+name = "ui-macros"
+version = "0.1.0"
+source = "git+https://github.com/Magyx/ui_lib.git?rev=448d3c1ed2c80e113508dccd12bbc131a1c8ad97#448d3c1ed2c80e113508dccd12bbc131a1c8ad97"
+dependencies = [
+ "quote",
+ "syn 3.0.3",
 ]
 
 [[package]]

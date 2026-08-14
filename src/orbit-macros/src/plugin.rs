@@ -133,7 +133,7 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
         #[doc(hidden)]
         struct __Wrapper {
             manifest: orbit_api::runtime::Manifest,
-            pipelines: ::std::vec::Vec<(&'static str, orbit_api::ui::render::PipelineFactoryFn)>,
+            pipelines: ::std::vec::Vec<orbit_api::ui::render::pipeline::PipelineRegistration>,
             inner: ::std::sync::OnceLock<#module_ty>,
         }
 
@@ -187,7 +187,7 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
             }
 
             fn map_event<M: Send + Clone + 'static>(
-                event: &orbit_api::Event<orbit_api::ErasedMsg>,
+                event: &orbit_api::Event<orbit_api::AnyMsg>,
             ) -> Option<orbit_api::Event<M>> {
                 match event {
                     orbit_api::Event::RedrawRequested => Some(orbit_api::Event::RedrawRequested),
@@ -207,39 +207,51 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
                     orbit_api::Event::Text(t) => Some(orbit_api::Event::Text(t.clone())),
                     orbit_api::Event::ModifiersChanged(m) => Some(orbit_api::Event::ModifiersChanged(*m)),
                     orbit_api::Event::Platform(e) => Some(orbit_api::Event::Platform(e.clone())),
-                    orbit_api::Event::Message(erased_msg) => erased_msg.message::<M>().map(orbit_api::Event::Message),
+                    orbit_api::Event::Message(any) => any.downcast_ref::<M>().cloned().map(orbit_api::Event::Message),
                 }
             }
 
-            fn map_sub<M: Send + Clone + 'static>(sub: orbit_api::Subscription<M>) -> orbit_api::Subscription<orbit_api::ErasedMsg> {
+            fn map_sub<M: Send + Clone + 'static>(
+                sub: orbit_api::Subscription<M>
+            ) -> orbit_api::Subscription<orbit_api::MsgFactory> {
                 use orbit_api::Subscription::*;
                 match sub {
                     None => None,
                     Interval { every, message } => Interval {
                         every,
-                        message: orbit_api::ErasedMsg::new(message),
+                        message: ::std::boxed::Box::new(move || {
+                            ::std::boxed::Box::new(message.clone()) as orbit_api::SendMsg
+                        }),
                     },
                     Timeout { after, message } => Timeout {
                         after,
-                        message: orbit_api::ErasedMsg::new(message),
+                        message: ::std::boxed::Box::new(move || {
+                            ::std::boxed::Box::new(message.clone()) as orbit_api::SendMsg
+                        }),
                     },
                     SyncedInterval { every, message } => SyncedInterval {
                         every,
-                        message: orbit_api::ErasedMsg::new(message),
+                        message: ::std::boxed::Box::new(move || {
+                            ::std::boxed::Box::new(message.clone()) as orbit_api::SendMsg
+                        }),
                     },
                     SyncedTimeout { after, message } => SyncedTimeout {
                         after,
-                        message: orbit_api::ErasedMsg::new(message),
+                        message: ::std::boxed::Box::new(move || {
+                            ::std::boxed::Box::new(message.clone()) as orbit_api::SendMsg
+                        }),
                     },
                     Batch(v) => Batch(v.into_iter().map(Self::map_sub).collect()),
                     Stream(typed_factory) => {
                         Stream(::std::boxed::Box::new(
-                            move |erased_tx: orbit_api::SubscriptionSender<orbit_api::ErasedMsg>| {
-                                let typed_tx = orbit_api::SubscriptionSender::new(
-                                    ::std::sync::Arc::new(move |msg: M| {
-                                        erased_tx.send(orbit_api::ErasedMsg::new(msg))
-                                    }),
-                                );
+                            move |erased_tx: orbit_api::SubscriptionSender<orbit_api::MsgFactory>| {
+                                let typed_tx = orbit_api::SubscriptionSender::new(::std::sync::Arc::new(
+                                    move |msg: M| {
+                                        erased_tx.send(::std::boxed::Box::new(move || {
+                                            ::std::boxed::Box::new(msg.clone()) as orbit_api::SendMsg
+                                        }) as orbit_api::MsgFactory)
+                                    },
+                                ));
                                 typed_factory(typed_tx)
                             },
                         ))
@@ -249,22 +261,16 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
 
             fn map_task<M: Send + Clone + 'static>(
                 task: orbit_api::Task<M>,
-            ) -> orbit_api::Task<orbit_api::ErasedMsg> {
+            ) -> orbit_api::Task<orbit_api::AnyMsg> {
                 use orbit_api::Task::*;
                 match task {
                     None => None,
                     Batch(v) => Batch(v.into_iter().map(Self::map_task).collect()),
-                    Spawn(fut) => {
-                        let fut = async move {
-                            let msg = fut.await;
-                            orbit_api::ErasedMsg::new(msg)
-                        };
-                        orbit_api::Task::spawn(fut)
-                    }
                     RedrawTarget => RedrawTarget,
                     RedrawModule => RedrawModule,
                     ExitModule => ExitModule,
                     ExitOrbit => ExitOrbit,
+                    Ui(t) => Ui(t.map(|m| ::std::boxed::Box::new(m) as orbit_api::AnyMsg)),
                 }
             }
         }
@@ -324,8 +330,8 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
 
             fn pipelines(
                 &self,
-            ) -> ::std::vec::Vec<(&'static str, orbit_api::ui::render::PipelineFactoryFn)> {
-                self.pipelines.clone()
+            ) -> &[orbit_api::ui::render::pipeline::PipelineRegistration] {
+                &self.pipelines
             }
 
             fn update<'a>(
@@ -333,8 +339,8 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
                 ctl: &mut orbit_api::OrbitCtl<'_>,
                 tid: Option<orbit_api::ui::graphics::TargetId>,
                 engine: &mut orbit_api::ui::graphics::Engine<'a>,
-                event: &orbit_api::Event<orbit_api::ErasedMsg>,
-            ) -> orbit_api::Task<orbit_api::ErasedMsg> {
+                event: &orbit_api::Event<orbit_api::AnyMsg>,
+            ) -> orbit_api::Task<orbit_api::AnyMsg> {
                 match Self::map_event::<<#module_ty as orbit_api::OrbitModule>::Message>(event) {
                     Some(e) => Self::map_task(
                         <#module_ty as orbit_api::OrbitModule>::update(
@@ -353,7 +359,7 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
                 ctl: &mut orbit_api::OrbitCtl<'_>,
                 tid: Option<orbit_api::ui::graphics::TargetId>,
                 key: &'static str,
-            ) -> orbit_api::Task<orbit_api::ErasedMsg> {
+            ) -> orbit_api::Task<orbit_api::AnyMsg> {
                 Self::map_task(
                     <#module_ty as orbit_api::OrbitModule>::on_broadcast(
                         self.inner_mut(), ctl, tid, key,
@@ -371,22 +377,49 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
             fn command_message(
                 &self,
                 command: &str,
-            ) -> ::std::option::Option<orbit_api::ErasedMsg> {
+            ) -> ::std::option::Option<orbit_api::SendMsg> {
                 match command {
                     #(
                         #cmd_names => {
-                            ::std::option::Option::Some(orbit_api::ErasedMsg::new(#cmd_msgs))
+                            ::std::option::Option::Some(
+                                ::std::boxed::Box::new(#cmd_msgs) as orbit_api::SendMsg)
                         }
                     )*
                     _ => ::std::option::Option::None,
                 }
             }
 
-            fn subscriptions(&self) -> orbit_api::Subscription<orbit_api::ErasedMsg> {
+            fn subscriptions(&self) -> orbit_api::Subscription<orbit_api::MsgFactory> {
                 Self::map_sub::<<#module_ty as orbit_api::OrbitModule>::Message>(
                     <#module_ty as orbit_api::OrbitModule>::subscriptions(self.inner_ref()),
                 )
             }
+        }
+
+        #[doc(hidden)]
+        #[unsafe(no_mangle)]
+        pub extern "C" fn orbit_module_abi_version() -> u32 {
+            orbit_api::runtime::ORBIT_ABI_VERSION
+        }
+
+        #[doc(hidden)]
+        #[unsafe(no_mangle)]
+        pub unsafe extern "C" fn orbit_module_init(
+            host: *const orbit_api::runtime::HostAbi,
+        ) -> i32 {
+            if host.is_null() {
+                return orbit_api::runtime::ORBIT_INIT_NULL;
+            }
+            let host = unsafe { &*host };
+            if host.size < ::core::mem::size_of::<orbit_api::runtime::HostAbi>() {
+                return orbit_api::runtime::ORBIT_INIT_TOO_SHORT;
+            }
+
+            if !orbit_api::ui::render::pipeline::set_slot_alloc(host.pipeline_slot_alloc) {
+                return orbit_api::runtime::ORBIT_INIT_TOO_LATE;
+            }
+
+            orbit_api::runtime::ORBIT_INIT_OK
         }
 
         #[doc(hidden)]

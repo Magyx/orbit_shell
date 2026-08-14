@@ -1,4 +1,4 @@
-use std::{fmt, pin::Pin, sync::Arc, time::Duration};
+use std::{any::Any, fmt, pin::Pin, sync::Arc, time::Duration};
 
 use serde::{Serialize, de::DeserializeOwned};
 use ui::{sctk::SctkEvent, widget::Element};
@@ -7,6 +7,8 @@ pub use orbit_macros::orbit_config;
 pub use orbit_macros::orbit_plugin;
 pub use tracing;
 pub use ui;
+pub use ui::render::texture::TextureHandle;
+pub use ui::task::RawImage;
 #[doc(hidden)]
 pub mod runtime;
 pub use resource::*;
@@ -24,19 +26,13 @@ mod resource;
 pub type Event<M> = ui::event::Event<M, SctkEvent>;
 pub type Engine<'a> = ui::graphics::Engine<'a>;
 
-pub struct ErasedMsg {
-    pub(crate) inner: Box<dyn crate::runtime::erased::DynMsg>,
-}
-
-impl fmt::Debug for ErasedMsg {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("ErasedMsg(..)")
-    }
-}
+pub type AnyMsg = Box<dyn Any>;
+pub type SendMsg = Box<dyn Any + Send>;
+pub type MsgFactory = Box<dyn Fn() -> SendMsg + Send + 'static>;
 
 pub type BoxFuture<M> = Pin<Box<dyn Future<Output = M> + Send + 'static>>;
 
-pub enum Task<M: Send + 'static> {
+pub enum Task<M: 'static> {
     None,
     Batch(Vec<Task<M>>),
 
@@ -45,18 +41,63 @@ pub enum Task<M: Send + 'static> {
     ExitModule,
     ExitOrbit,
 
-    Spawn(BoxFuture<M>),
+    Ui(ui::task::Task<M>),
 }
-
-impl<M: Send + 'static> Task<M> {
+impl<M: 'static> Task<M> {
     pub fn batch(tasks: impl IntoIterator<Item = Task<M>>) -> Self {
         Self::Batch(tasks.into_iter().collect())
     }
+
+    pub fn perform<T, Fut, F>(work: Fut, then: F) -> Self
+    where
+        T: Send + 'static,
+        Fut: Future<Output = T> + Send + 'static,
+        F: FnOnce(T) -> M + 'static,
+    {
+        Self::Ui(ui::task::Task::perform(work, then))
+    }
+
+    /// Run a blocking closure off-thread — decode, IO, hashing.
+    pub fn blocking<T, W, F>(work: W, then: F) -> Self
+    where
+        T: Send + 'static,
+        W: FnOnce() -> T + Send + 'static,
+        F: FnOnce(T) -> M + 'static,
+    {
+        Self::Ui(ui::task::Task::blocking(work, then))
+    }
+
+    /// Decode off-thread, upload on the main thread, get a TextureHandle back.
+    pub fn load_image<W, F>(loader: W, then: F) -> Self
+    where
+        W: FnOnce() -> ui::task::RawImage + Send + 'static,
+        F: FnOnce(ui::render::texture::TextureHandle) -> M + 'static,
+    {
+        Self::Ui(ui::task::Task::load_image(loader, then))
+    }
+
+    pub fn map<N: Send + 'static>(self, f: impl Fn(M) -> N + Clone + 'static) -> Task<N> {
+        match self {
+            Task::None => Task::None,
+            Task::Batch(v) => Task::Batch(v.into_iter().map(|t| t.map(f.clone())).collect()),
+            Task::RedrawTarget => Task::RedrawTarget,
+            Task::RedrawModule => Task::RedrawModule,
+            Task::ExitModule => Task::ExitModule,
+            Task::ExitOrbit => Task::ExitOrbit,
+            Task::Ui(t) => Task::Ui(t.map(f)),
+        }
+    }
+}
+impl<M: Send + 'static> Task<M> {
+    /// Run a future off-thread and feed its output back as a message.
+    ///
+    /// Prefer [`Task::perform`], which lets the work resolve to something off-thread
+    /// than `M` and does the conversion on the main thread.
     pub fn spawn<F>(fut: F) -> Self
     where
         F: Future<Output = M> + Send + 'static,
     {
-        Self::Spawn(Box::pin(fut))
+        Self::Ui(ui::task::Task::perform(fut, |m| m))
     }
 }
 

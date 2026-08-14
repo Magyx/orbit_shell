@@ -2,10 +2,12 @@ use orbit_api::ui::{
     context::{LayoutCtx, PaintCtx},
     layout::Node,
     model::*,
-    primitive::Instance,
-    render::{pipeline::PipelineKey, texture::TextureHandle},
+    primitive::{Instance, InstanceStore},
+    render::texture::TextureHandle,
     widget::{ContentFit, IntoElement, Length, Widget},
 };
+
+use crate::pipeline::BlurPipeline;
 
 pub struct BlurImage {
     size: Size<Length>,
@@ -67,7 +69,7 @@ impl Widget for BlurImage {
         unreachable!()
     }
 
-    fn paint(&mut self, ctx: &mut PaintCtx, out: &mut Vec<Instance>) {
+    fn paint(&mut self, ctx: &mut PaintCtx, out: &mut InstanceStore) {
         if self.tint.a() == 0 {
             return;
         }
@@ -101,8 +103,7 @@ impl Widget for BlurImage {
         let dw = draw_w.max(1.0);
         let dh = draw_h.max(1.0);
 
-        out.push(Instance::new(
-            PipelineKey::Other("blur"),
+        out.push(Instance::new::<BlurPipeline>(
             Position::new(px, py),
             Size::new(dw, dh),
             // data1 maps to `@location(2) style` in ui_shader.wgsl / blur_shader.wgsl

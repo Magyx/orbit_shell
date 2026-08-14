@@ -1,6 +1,6 @@
 use std::sync::mpsc;
 
-use orbit_api::{ErasedMsg, OutputTag};
+use orbit_api::{OutputTag, SendMsg};
 use orbit_common::config::ConfigEvent;
 use orbit_dbus::DbusEvent;
 use ui::sctk::SctkEvent;
@@ -53,17 +53,11 @@ pub enum OrbitMessage {
 }
 
 #[derive(Debug)]
-pub enum FromDispatch {
-    Subscription,
-    Task,
-}
-
-#[derive(Debug)]
 pub enum Ui {
     Orbit(OrbitMessage),
     Sctk(SctkEvent),
-    Module(ModuleId, SctkEvent),
-    Result(FromDispatch, ModuleId, ErasedMsg),
+    Message(ModuleId, SendMsg),
+    TaskLanded,
     ForceRedraw(ModuleId),
     ExitModule(ModuleId),
 }

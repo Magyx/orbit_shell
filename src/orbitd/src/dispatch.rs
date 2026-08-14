@@ -5,10 +5,10 @@ use std::{
 };
 
 use calloop::{
-    LoopHandle, RegistrationToken, channel as loop_channel,
+    LoopHandle, RegistrationToken,
     timer::{TimeoutAction, Timer},
 };
-use orbit_api::{BoxStreamFactory, ErasedMsg, SendError, Subscription, SubscriptionSender};
+use orbit_api::{BoxStreamFactory, MsgFactory, SendError, Subscription, SubscriptionSender};
 use ui::sctk::state::SctkState;
 
 use crate::{
@@ -26,7 +26,7 @@ fn handle_timer(
     tx: &RuntimeSender,
     loop_handle: &mut LoopHandle<SctkState>,
     mid: ModuleId,
-    message: ErasedMsg,
+    make: MsgFactory,
     duration: Duration,
     repeat: bool,
 ) -> RegistrationToken {
@@ -35,11 +35,7 @@ fn handle_timer(
         .insert_source(timer, {
             let ui_tx = tx.clone();
             move |_, _, _| {
-                ui_tx.send(event::Event::Ui(event::Ui::Result(
-                    event::FromDispatch::Subscription,
-                    mid,
-                    message.clone_for_send(),
-                )));
+                ui_tx.send(event::Event::Ui(event::Ui::Message(mid, make())));
                 if repeat {
                     TimeoutAction::ToDuration(duration)
                 } else {
@@ -66,7 +62,7 @@ fn handle_timer_synced(
     tx: &RuntimeSender,
     loop_handle: &mut LoopHandle<SctkState>,
     mid: ModuleId,
-    message: ErasedMsg,
+    make: MsgFactory,
     duration: Duration,
     repeat: bool,
 ) -> RegistrationToken {
@@ -75,11 +71,7 @@ fn handle_timer_synced(
         .insert_source(Timer::from_duration(delay), {
             let ui_tx = tx.clone();
             move |deadline, _, _| {
-                ui_tx.send(event::Event::Ui(event::Ui::Result(
-                    event::FromDispatch::Subscription,
-                    mid,
-                    message.clone_for_send(),
-                )));
+                ui_tx.send(event::Event::Ui(event::Ui::Message(mid, make())));
                 if repeat {
                     TimeoutAction::ToInstant(deadline + duration)
                 } else {
@@ -91,7 +83,7 @@ fn handle_timer_synced(
 }
 
 pub fn handle_subs(
-    subs: Vec<Subscription<ErasedMsg>>,
+    subs: Vec<Subscription<MsgFactory>>,
     tx: &RuntimeSender,
     loop_handle: &mut LoopHandle<SctkState>,
     mid: &ModuleId,
@@ -120,7 +112,7 @@ pub fn handle_subs(
 }
 
 pub fn handle_streams(
-    streams: Vec<BoxStreamFactory<ErasedMsg>>,
+    streams: Vec<BoxStreamFactory<MsgFactory>>,
     tx: &RuntimeSender,
     loop_handle: &mut LoopHandle<SctkState>,
     mid: &ModuleId,
@@ -130,22 +122,18 @@ pub fn handle_streams(
         let ui_tx = tx.clone();
         let mid = *mid;
 
-        let (stream_tx, stream_rx) = calloop::channel::channel::<ErasedMsg>();
+        let (stream_tx, stream_rx) = calloop::channel::channel::<MsgFactory>();
 
         let rx_token = loop_handle
             .insert_source(stream_rx, move |evt, _, _| {
-                if let calloop::channel::Event::Msg(msg) = evt {
-                    ui_tx.send(event::Event::Ui(event::Ui::Result(
-                        event::FromDispatch::Subscription,
-                        mid,
-                        msg,
-                    )));
+                if let calloop::channel::Event::Msg(make) = evt {
+                    ui_tx.send(event::Event::Ui(event::Ui::Message(mid, make())));
                 }
             })
             .expect("insert stream channel");
 
-        let sender = SubscriptionSender::new(Arc::new(move |msg: ErasedMsg| {
-            stream_tx.send(msg).map_err(|_| SendError::Disconnected)
+        let sender = SubscriptionSender::new(Arc::new(move |make| {
+            stream_tx.send(make).map_err(|_| SendError::Disconnected)
         }));
 
         let future = factory(sender);
@@ -159,42 +147,14 @@ pub fn handle_streams(
     }
 }
 
-pub fn handle_task(
-    utask: &mut Option<UnraveledTask>,
-    mid: &ModuleId,
-    tx: &RuntimeSender,
-    dispatch_tx: &loop_channel::Sender<(ModuleId, ErasedMsg)>,
-    pending_threads: &mut Vec<JoinHandle<()>>,
-) {
-    if let Some(ut) = utask.as_mut() {
-        match ut.action() {
-            api_utils::Action::ExitOrbit => {
-                tx.send(event::Event::Dbus(orbit_dbus::DbusEvent::Exit));
-                return;
-            }
-            api_utils::Action::ExitModule => {
-                tx.send(event::Event::Ui(event::Ui::ExitModule(*mid)));
-                return;
-            }
-            api_utils::Action::RedrawModule => {
-                tx.send(event::Event::Ui(event::Ui::ForceRedraw(*mid)));
-            }
-            api_utils::Action::None => (),
-        }
-
-        if let Some(pending) = ut.tasks.take() {
-            for task in pending {
-                let mid = *mid;
-                let result_tx = dispatch_tx.clone();
-                let thread = std::thread::Builder::new()
-                    .name(format!("orbit-task-{}", mid.0))
-                    .spawn(move || {
-                        let msg = futures_lite::future::block_on(task);
-                        let _ = result_tx.send((mid, msg.clone_for_send()));
-                    })
-                    .expect("spawn task thread");
-                pending_threads.push(thread);
-            }
-        }
+pub fn handle_actions(utask: &mut Option<UnraveledTask>, mid: &ModuleId, tx: &RuntimeSender) {
+    let Some(ut) = utask.as_mut() else {
+        return;
+    };
+    match ut.action() {
+        api_utils::Action::ExitOrbit => tx.send(event::Event::Dbus(orbit_dbus::DbusEvent::Exit)),
+        api_utils::Action::ExitModule => tx.send(event::Event::Ui(event::Ui::ExitModule(*mid))),
+        api_utils::Action::RedrawModule => tx.send(event::Event::Ui(event::Ui::ForceRedraw(*mid))),
+        api_utils::Action::None => (),
     }
 }

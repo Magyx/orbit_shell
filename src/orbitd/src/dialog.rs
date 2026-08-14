@@ -1,4 +1,4 @@
-use orbit_api::{Engine, ErasedMsg};
+use orbit_api::{AnyMsg, Engine};
 use ui::{
     el,
     graphics::TargetId,
@@ -26,6 +26,7 @@ pub fn error_view(_: &TargetId, errors: &Vec<String>) -> Element {
             .size(Size::splat(Length::Grow)),
     )
     .size(Size::new(Length::Grow, Length::Grow))
+    .bg(Color::TRANSPARENT)
     .into()
 }
 
@@ -111,10 +112,10 @@ impl ErrorDialog {
                 .iter()
                 .filter(|(_, s)| Some(*s) == event.surface_id())
             {
-                engine.handle_platform_event::<_, _, ErasedMsg, _>(
+                engine.handle_platform_event::<_, _, AnyMsg, _>(
                     tid,
                     event,
-                    &mut |_, _, _, _| false,
+                    &mut |_, _, _, _| ui::task::Task::None,
                     &mut (),
                     &(),
                 );
@@ -125,7 +126,7 @@ impl ErrorDialog {
         for (tid, _) in self.targets.iter() {
             let need = engine.poll(
                 tid,
-                &mut |_, _: &ui::event::Event<ErasedMsg, SctkEvent>, (), _| false,
+                &mut |_, _: &ui::event::Event<AnyMsg, SctkEvent>, (), _| ui::task::Task::None,
                 &mut (),
                 &(),
             );

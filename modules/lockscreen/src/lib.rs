@@ -386,5 +386,5 @@ orbit_plugin! {
         size: Size::new(0, 0),
         output: Some(OutputSet::All),
     }),
-    pipelines: orbit_api::ui::pipeline_factories!["blur" => pipeline::BlurPipeline],
+    pipelines: orbit_api::ui::pipelines![pipeline::BlurPipeline],
 }

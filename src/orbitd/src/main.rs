@@ -1,37 +1,42 @@
 // TODO: better error messages cmon dude
 use std::{
+    cell::RefCell,
+    collections::VecDeque,
     fmt::Write,
     path::PathBuf,
+    rc::Rc,
     sync::{Arc, mpsc},
 };
 
 use calloop::{EventLoop, channel as loop_channel};
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
 use ui::{
-    model::Size,
+    prelude::*,
     sctk::{RawWaylandHandles, SctkEvent, state::SctkState},
+    task::{Payload, TaskId},
 };
 
-use orbit_api::{Engine, ErasedMsg};
+use orbit_api::{AnyMsg, Engine};
 use orbit_common::{config, watcher::ConfigWatcher};
 use orbit_dbus::DbusEvent;
 
 use crate::{
     config::{Config, ConfigEvent, ConfigInstruction},
+    dbus::OrbitdServer,
     dialog::ErrorDialog,
-    event::{FromDispatch, RuntimeSender},
+    event::{Event, RuntimeSender},
+    message_sink::OrbitMessageSink,
     module::ModuleInfo,
     module_manager::ModuleManager,
     sctk::SctkApp,
 };
-
-use {dbus::OrbitdServer, event::Event, module::ModuleId};
 
 mod api_utils;
 mod dbus;
 mod dialog;
 mod dispatch;
 mod event;
+mod message_sink;
 mod module;
 mod module_manager;
 mod sctk;
@@ -52,6 +57,9 @@ struct Orbit<'a> {
     sctk_rx: Option<loop_channel::Channel<SctkEvent>>,
     sctk: SctkApp,
 
+    task_rx: Option<loop_channel::Channel<(TargetId, TaskId, Payload)>>,
+    task_inbox: Rc<RefCell<VecDeque<(TargetId, TaskId, Payload)>>>,
+    message_sink: OrbitMessageSink,
     engine: Engine<'a>,
     error_dialog: ErrorDialog,
     module_manager: ModuleManager,
@@ -72,10 +80,16 @@ impl<'a> Orbit<'a> {
         let (sctk_rx, sctk) =
             SctkApp::new(tx.clone()).map_err(|e| format!("failed to connect to Wayland: {e:?}"))?;
 
-        let mut engine = Engine::builder::<ErasedMsg>()
+        let message_sink = OrbitMessageSink::default();
+        let (task_runner, task_rx) = ui::sctk::CalloopRunner::new();
+        let task_inbox = task_runner.inbox();
+        let mut engine = Engine::builder::<AnyMsg>()
+            .with_message_sink(Box::new(message_sink.clone()))
+            .with_task_runner(Box::new(task_runner))
             .build()
             .map_err(|e| e.to_string())?;
-        let module_manager = ModuleManager::new(&mut config, &config_path, &mut engine)?;
+        let module_manager =
+            ModuleManager::new(&mut config, &config_path, &mut engine, message_sink.clone())?;
 
         Ok(Self {
             tx,
@@ -92,6 +106,9 @@ impl<'a> Orbit<'a> {
             sctk_rx: Some(sctk_rx),
             sctk,
 
+            task_rx: Some(task_rx),
+            task_inbox,
+            message_sink,
             engine,
             error_dialog: ErrorDialog::new(),
             module_manager,
@@ -173,22 +190,22 @@ impl<'a> Orbit<'a> {
                 }
             },
         );
+        let _ = event_loop.handle().insert_source(
+            self.task_rx.take().expect("task_rx already taken"),
+            {
+                let tx = self.tx.clone();
+                let inbox = self.task_inbox.clone();
+                move |evt, _, _| {
+                    if let loop_channel::Event::Msg(item) = evt {
+                        inbox.borrow_mut().push_back(item);
+                        let _ = tx.send(Event::Ui(event::Ui::TaskLanded));
+                    }
+                }
+            },
+        );
 
         self.d_server.start();
         self.config_watcher.start();
-
-        let dispatch_tx = {
-            let tx = self.tx.clone();
-            let (dispatch_tx, dispatch_rx) = loop_channel::channel::<(ModuleId, ErasedMsg)>();
-            let _ = event_loop
-                .handle()
-                .insert_source(dispatch_rx, move |evt, _, _| {
-                    if let loop_channel::Event::Msg((mid, msg)) = evt {
-                        _ = tx.send(Event::Ui(event::Ui::Result(FromDispatch::Task, mid, msg)));
-                    }
-                });
-            dispatch_tx
-        };
 
         let runtime_tx = RuntimeSender::new(self.tx.clone(), event_loop.get_signal());
         self.module_manager.realize_toggled_modules(
@@ -295,7 +312,6 @@ impl<'a> Orbit<'a> {
                                     self.module_manager.route_broadcast(
                                         &mut self.engine,
                                         &runtime_tx,
-                                        &dispatch_tx,
                                         from,
                                         scope,
                                         key,
@@ -309,9 +325,8 @@ impl<'a> Orbit<'a> {
                                         self.module_manager.handle_platform_event(
                                             &mut self.engine,
                                             &runtime_tx,
-                                            &dispatch_tx,
                                             &sctk_event,
-                                            Some((mid, Some(tid))),
+                                            Some((mid, tid)),
                                         );
                                     } else {
                                         self.error_dialog
@@ -321,49 +336,25 @@ impl<'a> Orbit<'a> {
                                     self.module_manager.handle_platform_event(
                                         &mut self.engine,
                                         &runtime_tx,
-                                        &dispatch_tx,
                                         &sctk_event,
                                         None,
                                     );
                                 }
                             }
-                            event::Ui::Module(mid, sctk_event) => {
-                                let event = if let Some(base) =
-                                    sctk::take_erased_from_message(&sctk_event)
+                            event::Ui::TaskLanded => {}
+                            event::Ui::Message(mid, msg) => {
+                                if self
+                                    .module_manager
+                                    .module(mid)
+                                    .map(|m| !m.is_loaded())
+                                    .unwrap_or(true)
                                 {
-                                    ui::sctk::SctkEvent::message(base)
-                                } else {
-                                    sctk_event
-                                };
-
-                                self.module_manager.handle_platform_event(
-                                    &mut self.engine,
-                                    &runtime_tx,
-                                    &dispatch_tx,
-                                    &event,
-                                    Some((mid, None)),
-                                );
-                            }
-                            event::Ui::Result(from, mid, msg) => {
-                                let loaded = if let Some(module) = self.module_manager.module(mid) {
-                                    module.is_loaded()
-                                } else {
-                                    false
-                                };
-
-                                match from {
-                                    FromDispatch::Subscription | FromDispatch::Task if !loaded => {
-                                        continue;
-                                    }
-                                    _ => (),
+                                    continue;
                                 }
-                                self.module_manager.handle_platform_event(
-                                    &mut self.engine,
-                                    &runtime_tx,
-                                    &dispatch_tx,
-                                    &ui::sctk::SctkEvent::message(msg),
-                                    Some((mid, None)),
-                                );
+                                if !self.module_manager.has_targets(&mid) {
+                                    continue;
+                                }
+                                self.message_sink.push(mid, msg);
                             }
                             event::Ui::ForceRedraw(mid) => {
                                 self.module_manager.render_module(
@@ -371,7 +362,6 @@ impl<'a> Orbit<'a> {
                                     &mut self.sctk,
                                     None,
                                     &runtime_tx,
-                                    &dispatch_tx,
                                     &mid,
                                     true,
                                 );
@@ -491,10 +481,7 @@ impl<'a> Orbit<'a> {
                                 continue;
                             };
 
-                            runtime_tx.send(Event::Ui(event::Ui::Module(
-                                mid,
-                                SctkEvent::message(message),
-                            )));
+                            runtime_tx.send(Event::Ui(event::Ui::Message(mid, message)));
                         }
                         DbusEvent::Exit => {
                             orbit_closed = true;
@@ -519,7 +506,7 @@ impl<'a> Orbit<'a> {
                             ) in instructions
                             {
                                 let Some(mid) = self.module_manager.find_id_by_name(&name) else {
-                                    errors.push(format!("Module {} could not be found.", &name));
+                                    errors.push(format!("Module {} could not be found.", name));
                                     continue;
                                 };
 
@@ -624,13 +611,8 @@ impl<'a> Orbit<'a> {
             }
 
             if need_tick {
-                self.module_manager.render(
-                    &mut self.engine,
-                    &mut self.sctk,
-                    &runtime_tx,
-                    &dispatch_tx,
-                    false,
-                );
+                self.module_manager
+                    .render(&mut self.engine, &mut self.sctk, &runtime_tx, false);
                 self.error_dialog.render(&mut self.engine);
             }
 

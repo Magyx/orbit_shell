@@ -1,21 +1,20 @@
-use std::thread::JoinHandle;
 use std::{collections::HashMap, path::Path};
 
-use calloop::{LoopHandle, RegistrationToken, channel as loop_channel};
-use orbit_api::{Engine, ErasedMsg, OrbitCtl, OutputInfo, OutputTag, ResourceManager};
+use calloop::{LoopHandle, RegistrationToken};
+use orbit_api::{AnyMsg, Engine, OrbitCtl, OutputInfo, OutputTag, ResourceManager};
 use orbit_common::config::Config;
 use ui::theme::Theme;
 use ui::{
     graphics::TargetId,
-    render::pipeline::PipelineKey,
     sctk::{SctkEvent, SurfaceId, state::SctkState},
 };
 
-use crate::dispatch::StreamHandle;
-use crate::event::RuntimeSender;
-use crate::sctk;
+use crate::api_utils;
 use crate::{
-    api_utils::{self, UnraveledTask},
+    api_utils::UnraveledTask,
+    dispatch::StreamHandle,
+    event::RuntimeSender,
+    message_sink::OrbitMessageSink,
     module::{ModuleId, ModuleInfo},
     sctk::SctkApp,
 };
@@ -28,10 +27,11 @@ pub struct ModuleManager {
     by_surface: HashMap<SurfaceId, (TargetId, ModuleId)>,
     by_target: HashMap<TargetId, (SurfaceId, ModuleId)>,
 
+    message_sink: OrbitMessageSink,
     resources: ResourceManager,
     target_output: HashMap<TargetId, OutputInfo>,
 
-    pending_threads: Vec<JoinHandle<()>>,
+    pending_threads: Vec<std::thread::JoinHandle<()>>,
     pending_surfaces: HashMap<SurfaceId, ModuleId>,
 }
 
@@ -40,6 +40,7 @@ impl ModuleManager {
         config: &mut Config,
         config_path: &Path,
         engine: &mut Engine<'_>,
+        message_sink: OrbitMessageSink,
     ) -> Result<Self, String> {
         let modules = discover_and_load_modules(config, config_path, engine, None)?;
         let modules_len = modules.len();
@@ -51,6 +52,7 @@ impl ModuleManager {
             by_module: HashMap::with_capacity(modules_len),
             by_surface: HashMap::with_capacity(modules_len),
             by_target: HashMap::with_capacity(modules_len),
+            message_sink,
             resources: ResourceManager::default(),
             target_output: HashMap::new(),
             pending_threads: Vec::new(),
@@ -134,6 +136,10 @@ impl ModuleManager {
     pub fn set_target_output(&mut self, tid: TargetId, info: OutputInfo) {
         self.target_output.insert(tid, info);
     }
+
+    pub fn has_targets(&self, mid: &ModuleId) -> bool {
+        self.by_module.get(mid).is_some_and(|t| !t.is_empty())
+    }
 }
 
 fn discover_and_load_modules(
@@ -142,10 +148,8 @@ fn discover_and_load_modules(
     engine: &mut Engine<'_>,
     prev_module_len: Option<usize>,
 ) -> Result<HashMap<ModuleId, ModuleInfo>, String> {
-    match discover_modules(cfg, config_path, prev_module_len) {
-        Ok(modules) => load_modules(modules, cfg, engine),
-        Err(e) => Err(e),
-    }
+    let modules = discover_modules(cfg, config_path, prev_module_len)?;
+    load_modules(modules, cfg, engine)
 }
 
 fn discover_modules(
@@ -186,11 +190,8 @@ fn load_modules(
     Ok(loaded_modules)
 }
 
-fn output_for(
-    target_output: &HashMap<TargetId, OutputInfo>,
-    tid: Option<TargetId>,
-) -> Option<OutputInfo> {
-    tid.and_then(|t| target_output.get(&t).cloned())
+fn output_for(target_output: &HashMap<TargetId, OutputInfo>, tid: &TargetId) -> Option<OutputInfo> {
+    target_output.get(tid).cloned()
 }
 
 fn emit_broadcasts(
@@ -207,39 +208,20 @@ fn emit_broadcasts(
 
 fn do_update(
     engine: &mut Engine,
-    event: &orbit_api::Event<ErasedMsg>,
+    event: &orbit_api::Event<AnyMsg>,
     (module, task, ctl): &mut (
         &mut ModuleInfo,
         &mut Option<UnraveledTask>,
         &mut OrbitCtl<'_>,
     ),
     tid: &TargetId,
-) -> bool {
-    let (ut, redraw) = api_utils::unravel_task(
+) -> ui::task::Task<AnyMsg> {
+    let (ut, ui_task) = api_utils::unravel_task(
         module.toggled,
         module.as_mut().update(ctl, Some(*tid), engine, event),
     );
-    **task = Some(ut);
-    redraw
-}
-
-fn do_on_broadcast(
-    _engine: &mut Engine,
-    _event: &orbit_api::Event<ErasedMsg>,
-    (module, task, ctl, key): &mut (
-        &mut ModuleInfo,
-        &mut Option<UnraveledTask>,
-        &mut OrbitCtl<'_>,
-        &'static str,
-    ),
-    tid: &TargetId,
-) -> bool {
-    let (ut, redraw) = api_utils::unravel_task(
-        module.toggled,
-        module.as_mut().on_broadcast(ctl, Some(*tid), key),
-    );
-    **task = Some(ut);
-    redraw // -> engine calls target.ctx.request_redraw() for this tid
+    task.get_or_insert_default().merge(ut);
+    ui_task
 }
 
 impl ModuleManager {
@@ -270,8 +252,8 @@ impl ModuleManager {
             }
         };
 
-        for (key, factory) in module.as_ref().pipelines() {
-            engine.register_pipeline(PipelineKey::Other(key), factory);
+        for reg in module.as_ref().pipelines() {
+            engine.register(*reg);
         }
 
         let sids = sctk.create_surfaces(opts_final);
@@ -292,7 +274,7 @@ impl ModuleManager {
     ) -> Result<(), String> {
         for module in self.modules.values_mut() {
             if module.is_loaded() {
-                module.as_mut().cleanup(engine);
+                module.unload(engine);
             }
         }
 
@@ -306,7 +288,8 @@ impl ModuleManager {
         self.pending_surfaces.clear();
         self.by_target.clear();
         sctk.destroy_surfaces(&all_sids);
-        for (_mid, tids) in self.by_module.drain() {
+        for (mid, tids) in self.by_module.drain() {
+            self.message_sink.forget(&mid);
             for tid in tids {
                 engine.detach_target(&tid);
             }
@@ -390,8 +373,8 @@ impl ModuleManager {
             .as_ref()
             .validate_config(map.unwrap_or(&yaml_serde::Value::Null))?;
 
-        for (key, factory) in module.as_ref().pipelines() {
-            engine.register_pipeline(PipelineKey::Other(key), factory);
+        for reg in module.as_ref().pipelines() {
+            engine.register(*reg);
         }
 
         Ok(())
@@ -477,6 +460,7 @@ impl ModuleManager {
         self.by_surface.retain(|_, (_, owner)| owner != mid);
         self.by_target.retain(|_, (_, owner)| owner != mid);
         self.pending_surfaces.retain(|_, owner| owner != mid);
+        self.message_sink.forget(mid);
 
         self.remove_subscriptions(loop_handle, mid);
         self.remove_streams(loop_handle, mid);
@@ -489,26 +473,25 @@ impl ModuleManager {
         &mut self,
         engine: &mut Engine,
         tx: &RuntimeSender,
-        dispath_tx: &loop_channel::Sender<(ModuleId, ErasedMsg)>,
         event: &SctkEvent,
-        id: Option<(ModuleId, Option<TargetId>)>,
+        id: Option<(ModuleId, TargetId)>,
     ) {
         #![allow(clippy::too_many_arguments)]
         fn handle_platform_event_internal(
             engine: &mut Engine,
+            sink: &mut OrbitMessageSink,
             tx: &RuntimeSender,
-            task_tx: &loop_channel::Sender<(ModuleId, ErasedMsg)>,
             event: &SctkEvent,
             mid: &ModuleId,
             module: &mut ModuleInfo,
             tid: &TargetId,
-            pending_threads: &mut Vec<JoinHandle<()>>,
             task: &mut Option<UnraveledTask>,
             resources: &mut ResourceManager,
             output: Option<OutputInfo>,
         ) {
             *task = None;
             let mut ctl = OrbitCtl::new(resources, Some(*tid), output);
+            let _guard = sink.enter(*mid);
             engine.handle_platform_event(
                 tid,
                 event,
@@ -517,7 +500,7 @@ impl ModuleManager {
                 tid,
             );
             let dirty = ctl.take_dirty();
-            super::dispatch::handle_task(task, mid, tx, task_tx, pending_threads);
+            super::dispatch::handle_actions(task, mid, tx);
             for r in resources.take_reclaimable() {
                 r.reclaim(engine);
             }
@@ -525,63 +508,21 @@ impl ModuleManager {
         }
 
         let mut task = None;
-        if let Some((mid, o_tid)) = id
+        if let Some((mid, tid)) = id
             && let Some(module) = self.modules.get_mut(&mid)
         {
-            if let Some(tid) = o_tid {
-                handle_platform_event_internal(
-                    engine,
-                    tx,
-                    dispath_tx,
-                    event,
-                    &mid,
-                    module,
-                    &tid,
-                    &mut self.pending_threads,
-                    &mut task,
-                    &mut self.resources,
-                    output_for(&self.target_output, Some(tid)),
-                );
-            } else {
-                if let Some(targets) = self.by_module.get(&mid) {
-                    for &tid in targets {
-                        handle_platform_event_internal(
-                            engine,
-                            tx,
-                            dispath_tx,
-                            event,
-                            &mid,
-                            module,
-                            &tid,
-                            &mut self.pending_threads,
-                            &mut task,
-                            &mut self.resources,
-                            output_for(&self.target_output, Some(tid)),
-                        );
-                    }
-                } else {
-                    if let Some(erased) = sctk::take_erased_from_message(event) {
-                        let api_event = orbit_api::Event::Message(erased);
-                        let mut ctl = OrbitCtl::new(
-                            &mut self.resources,
-                            None,
-                            output_for(&self.target_output, None),
-                        );
-                        let (ut, _) = api_utils::unravel_task(
-                            module.toggled,
-                            module.as_mut().update(&mut ctl, None, engine, &api_event),
-                        );
-                        task = Some(ut);
-                        super::dispatch::handle_task(
-                            &mut task,
-                            &mid,
-                            tx,
-                            dispath_tx,
-                            &mut self.pending_threads,
-                        );
-                    }
-                };
-            }
+            handle_platform_event_internal(
+                engine,
+                &mut self.message_sink,
+                tx,
+                event,
+                &mid,
+                module,
+                &tid,
+                &mut task,
+                &mut self.resources,
+                output_for(&self.target_output, &tid),
+            );
         } else {
             for (mid, module) in self.modules.iter_mut() {
                 let Some(targets) = self.by_module.get(mid) else {
@@ -590,16 +531,15 @@ impl ModuleManager {
                 for &tid in targets {
                     handle_platform_event_internal(
                         engine,
+                        &mut self.message_sink,
                         tx,
-                        dispath_tx,
                         event,
                         mid,
                         module,
                         &tid,
-                        &mut self.pending_threads,
                         &mut task,
                         &mut self.resources,
-                        output_for(&self.target_output, Some(tid)),
+                        output_for(&self.target_output, &tid),
                     );
                 }
             }
@@ -613,7 +553,6 @@ impl ModuleManager {
         sctk: &mut SctkApp,
         theme: &Theme,
         tx: &RuntimeSender,
-        task_tx: &loop_channel::Sender<(ModuleId, ErasedMsg)>,
         mid: &ModuleId,
         tid: &TargetId,
         poll_override: bool,
@@ -630,7 +569,7 @@ impl ModuleManager {
             let mut ctl = OrbitCtl::new(
                 &mut self.resources,
                 Some(*tid),
-                output_for(&self.target_output, Some(*tid)),
+                output_for(&self.target_output, tid),
             );
 
             let configured = sctk
@@ -639,6 +578,7 @@ impl ModuleManager {
                 .get(sid)
                 .map(|s| s.configured)
                 .unwrap_or(false);
+            let _guard = self.message_sink.enter(*mid);
             let poll_needs =
                 engine.poll(tid, &mut do_update, &mut (module, &mut task, &mut ctl), tid);
             let need = configured && (poll_override || poll_needs);
@@ -656,7 +596,7 @@ impl ModuleManager {
                     tracing::error!("render error: {e:?}");
                 }
             }
-            super::dispatch::handle_task(&mut task, mid, tx, task_tx, &mut self.pending_threads);
+            super::dispatch::handle_actions(&mut task, mid, tx);
         }
     }
 
@@ -667,7 +607,6 @@ impl ModuleManager {
         sctk: &mut SctkApp,
         theme: Option<Theme>,
         tx: &RuntimeSender,
-        task_tx: &loop_channel::Sender<(ModuleId, ErasedMsg)>,
         mid: &ModuleId,
         poll_override: bool,
     ) {
@@ -677,7 +616,7 @@ impl ModuleManager {
         let theme = theme.unwrap_or_else(|| *engine.theme());
         let targets = targets.to_vec();
         for tid in targets {
-            self.render_target(engine, sctk, &theme, tx, task_tx, mid, &tid, poll_override);
+            self.render_target(engine, sctk, &theme, tx, mid, &tid, poll_override);
         }
     }
 
@@ -686,13 +625,12 @@ impl ModuleManager {
         engine: &mut Engine,
         sctk: &mut SctkApp,
         tx: &RuntimeSender,
-        task_tx: &loop_channel::Sender<(ModuleId, ErasedMsg)>,
         poll_override: bool,
     ) {
         let theme = *engine.theme();
         let modules = self.modules.keys().copied().collect::<Vec<ModuleId>>();
         for mid in modules {
-            self.render_module(engine, sctk, Some(theme), tx, task_tx, &mid, poll_override);
+            self.render_module(engine, sctk, Some(theme), tx, &mid, poll_override);
         }
     }
 
@@ -700,7 +638,6 @@ impl ModuleManager {
         &mut self,
         engine: &mut Engine,
         tx: &RuntimeSender,
-        dispatch_tx: &loop_channel::Sender<(ModuleId, ErasedMsg)>,
         from: ModuleId,
         scope: Option<OutputTag>,
         key: &'static str,
@@ -720,7 +657,7 @@ impl ModuleManager {
                 .collect(),
         };
         for (mid, tid) in deliveries {
-            self.handle_broadcast(engine, tx, dispatch_tx, mid, tid, key);
+            self.handle_broadcast(engine, tx, mid, tid, key);
         }
     }
 
@@ -728,29 +665,25 @@ impl ModuleManager {
         &mut self,
         engine: &mut Engine,
         tx: &RuntimeSender,
-        dispatch_tx: &loop_channel::Sender<(ModuleId, ErasedMsg)>,
         mid: ModuleId,
         tid: TargetId,
         key: &'static str,
     ) {
-        let output = output_for(&self.target_output, Some(tid));
+        let output = output_for(&self.target_output, &tid);
         let Some(module) = self.modules.get_mut(&mid) else {
             return;
         };
         let mut ctl = OrbitCtl::new(&mut self.resources, Some(tid), output);
-        let mut task = None;
 
-        let poke = ui::sctk::SctkEvent::message(());
-        engine.handle_platform_event(
-            &tid,
-            &poke,
-            &mut do_on_broadcast,
-            &mut (module, &mut task, &mut ctl, key),
-            &tid,
+        let (ut, ui_task) = api_utils::unravel_task(
+            module.toggled,
+            module.as_mut().on_broadcast(&mut ctl, Some(tid), key),
         );
+        let mut task = Some(ut);
+        engine.spawn(&tid, ui_task);
 
         let dirty = ctl.take_dirty();
-        super::dispatch::handle_task(&mut task, &mid, tx, dispatch_tx, &mut self.pending_threads);
+        super::dispatch::handle_actions(&mut task, &mid, tx);
         for r in self.resources.take_reclaimable() {
             r.reclaim(engine);
         }
