@@ -195,6 +195,8 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
                     orbit_api::Event::ScaleFactorChanged { factor } => {
                         Some(orbit_api::Event::ScaleFactorChanged { factor: *factor })
                     }
+                    orbit_api::Event::CursorEntered => Some(orbit_api::Event::CursorEntered),
+                    orbit_api::Event::CursorLeft => Some(orbit_api::Event::CursorLeft),
                     orbit_api::Event::CursorMoved { position } => {
                         Some(orbit_api::Event::CursorMoved { position: *position })
                     }
@@ -206,6 +208,8 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
                     orbit_api::Event::Key(k) => Some(orbit_api::Event::Key(k.clone())),
                     orbit_api::Event::Text(t) => Some(orbit_api::Event::Text(t.clone())),
                     orbit_api::Event::ModifiersChanged(m) => Some(orbit_api::Event::ModifiersChanged(*m)),
+                    orbit_api::Event::Focused(f) => Some(orbit_api::Event::Focused(*f)),
+                    orbit_api::Event::CloseRequested => Some(orbit_api::Event::CloseRequested),
                     orbit_api::Event::Platform(e) => Some(orbit_api::Event::Platform(e.clone())),
                     orbit_api::Event::Message(any) => any.downcast_ref::<M>().cloned().map(orbit_api::Event::Message),
                 }
@@ -280,7 +284,7 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
                 &self.manifest
             }
 
-            fn cleanup<'a>(&mut self, engine: &mut orbit_api::ui::graphics::Engine<'a>) {
+            fn cleanup<'a>(&mut self, engine: &mut orbit_api::ui::engine::Engine<'a>) {
                 <#module_ty as orbit_api::OrbitModule>::cleanup(self.inner_mut(), engine);
             }
 
@@ -304,7 +308,7 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
 
             fn apply_config<'a>(
                 &mut self,
-                engine: &mut orbit_api::ui::graphics::Engine<'a>,
+                engine: &mut orbit_api::ui::engine::Engine<'a>,
                 config: &orbit_api::yaml_serde::Value,
                 options: &mut orbit_api::ui::sctk::Options,
             ) -> bool {
@@ -337,8 +341,8 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
             fn update<'a>(
                 &mut self,
                 ctl: &mut orbit_api::OrbitCtl<'_>,
-                tid: Option<orbit_api::ui::graphics::TargetId>,
-                engine: &mut orbit_api::ui::graphics::Engine<'a>,
+                tid: Option<orbit_api::ui::engine::TargetId>,
+                engine: &mut orbit_api::ui::engine::Engine<'a>,
                 event: &orbit_api::Event<orbit_api::AnyMsg>,
             ) -> orbit_api::Task<orbit_api::AnyMsg> {
                 match Self::map_event::<<#module_ty as orbit_api::OrbitModule>::Message>(event) {
@@ -357,7 +361,7 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
             fn on_broadcast(
                 &mut self,
                 ctl: &mut orbit_api::OrbitCtl<'_>,
-                tid: Option<orbit_api::ui::graphics::TargetId>,
+                tid: Option<orbit_api::ui::engine::TargetId>,
                 key: &'static str,
             ) -> orbit_api::Task<orbit_api::AnyMsg> {
                 Self::map_task(
@@ -368,7 +372,7 @@ pub fn orbit_plugin_impl(input: TokenStream) -> TokenStream {
             }
             fn view(
                 &self,
-                tid: &orbit_api::ui::graphics::TargetId,
+                tid: &orbit_api::ui::engine::TargetId,
                 theme: &orbit_api::ui::theme::Theme,
             ) -> orbit_api::ui::widget::Element {
                 <#module_ty as orbit_api::OrbitModule>::view(self.inner_ref(), tid, theme)

@@ -46,7 +46,7 @@ impl ModuleInfo {
                 .as_ref()
                 .pipelines()
                 .iter()
-                .filter_map(|reg| engine.unregister(reg.1))
+                .filter_map(|reg| engine.unregister(reg.id))
                 .collect();
             drop(retired);
 

@@ -7,15 +7,8 @@ use std::{
 };
 
 use orbit_api::{
-    Engine, Event, Lease, OrbitCtl, OrbitModule, OutputInfo, Subscription, Task, orbit_plugin,
-    ui::{
-        el,
-        graphics::TargetId,
-        model::Size,
-        render::texture::TextureHandle,
-        sctk::{Anchor, KeyboardInteractivity, Layer, LayerOptions, Options, OutputSet},
-        widget::{ContentFit, Element, Image, Length, Overlay, Rectangle},
-    },
+    Engine, Event, Lease, OrbitCtl, OrbitModule, OutputInfo, Subscription, Task, TextureHandle,
+    orbit_plugin, ui::prelude::*,
 };
 use orbit_keys::WALLPAPER_TEX;
 
@@ -333,6 +326,7 @@ orbit_plugin! {
         layer: Layer::Background,
         size: Size::new(0, 0),
         anchors: Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
+        margin: Vec4::splat(0),
         exclusive_zone: -1,
         keyboard_interactivity: KeyboardInteractivity::OnDemand,
         namespace: Some("orbit-wallpaper".to_string()),

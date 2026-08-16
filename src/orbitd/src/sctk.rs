@@ -100,9 +100,9 @@ impl SctkApp {
     pub fn new(
         main_tx: mpsc::Sender<crate::Event>,
     ) -> Result<(loop_channel::Channel<SctkEvent>, Self), ui::Error> {
-        let conn = Connection::connect_to_env().map_err(ui::error::SctkError::connect)?;
+        let conn = Connection::connect_to_env().map_err(ui::sctk::SctkError::connect)?;
         let (globals, event_queue) =
-            registry_queue_init(&conn).map_err(ui::error::SctkError::registry_init)?;
+            registry_queue_init(&conn).map_err(ui::sctk::SctkError::registry_init)?;
         let qh: QueueHandle<SctkState> = event_queue.handle();
 
         let sctk_handler = erased::erase::<OrbitHandler, OrbitMessage, _>(move |e| {
@@ -111,23 +111,25 @@ impl SctkApp {
 
         let registry = RegistryState::new(&globals);
         let compositor =
-            CompositorState::bind(&globals, &qh).map_err(ui::error::SctkError::bind_global)?;
+            CompositorState::bind(&globals, &qh).map_err(ui::sctk::SctkError::bind_global)?;
         let outputs = OutputState::new(&globals, &qh);
         let seats = SeatState::new(&globals, &qh);
         let layer_shell =
-            LayerShell::bind(&globals, &qh).map_err(ui::error::SctkError::bind_global)?;
-        let xdg_shell = XdgShell::bind(&globals, &qh).map_err(ui::error::SctkError::bind_global)?;
+            LayerShell::bind(&globals, &qh).map_err(ui::sctk::SctkError::bind_global)?;
+        let xdg_shell = XdgShell::bind(&globals, &qh).map_err(ui::sctk::SctkError::bind_global)?;
         let session_lock = SessionLockState::new(&globals, &qh);
         let (tx, rx) = loop_channel::channel::<SctkEvent>();
 
         let state = SctkState::new(
+            registry,
             compositor,
-            Some(layer_shell),
-            Some(xdg_shell),
             outputs,
             seats,
-            registry,
+            Some(layer_shell),
+            Some(xdg_shell),
             session_lock,
+            None,
+            None,
             sctk_handler,
             tx,
         );

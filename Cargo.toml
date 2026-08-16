@@ -16,7 +16,7 @@ members = [
 ]
 
 [workspace.dependencies]
-ui = { git = "https://github.com/Magyx/ui_lib.git", rev = "448d3c1ed2c80e113508dccd12bbc131a1c8ad97", features = [
+ui = { git = "https://github.com/Magyx/ui_lib.git", rev = "3effed6051b180358bff2398b83510fe8497ec67", features = [
   "tracing",
 ] }
 yaml_serde = "0.10.4"

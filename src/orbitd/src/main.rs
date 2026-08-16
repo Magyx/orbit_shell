@@ -12,7 +12,7 @@ use calloop::{EventLoop, channel as loop_channel};
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
 use ui::{
     prelude::*,
-    sctk::{RawWaylandHandles, SctkEvent, state::SctkState},
+    sctk::{SctkEvent, raw::WaylandHandles, runner::CalloopRunner, state::SctkState},
     task::{Payload, TaskId},
 };
 
@@ -26,7 +26,6 @@ use crate::{
     dialog::ErrorDialog,
     event::{Event, RuntimeSender},
     message_sink::OrbitMessageSink,
-    module::ModuleInfo,
     module_manager::ModuleManager,
     sctk::SctkApp,
 };
@@ -81,7 +80,7 @@ impl<'a> Orbit<'a> {
             SctkApp::new(tx.clone()).map_err(|e| format!("failed to connect to Wayland: {e:?}"))?;
 
         let message_sink = OrbitMessageSink::default();
-        let (task_runner, task_rx) = ui::sctk::CalloopRunner::new();
+        let (task_runner, task_rx) = CalloopRunner::new();
         let task_inbox = task_runner.inbox();
         let mut engine = Engine::builder::<AnyMsg>()
             .with_message_sink(Box::new(message_sink.clone()))
@@ -115,78 +114,43 @@ impl<'a> Orbit<'a> {
         })
     }
 
-    fn format_commands(&self, module_name: &str) -> String {
-        fn push_commands(reply: &mut String, module: &ModuleInfo, depth: usize) {
-            if module.is_loaded() {
-                let indent = "\t".repeat(depth);
-                let sub_indent = "\t".repeat(depth + 1);
-
-                writeln!(reply, "{}{}:", indent, module.name).unwrap();
-
-                let commands = module.as_ref().manifest().commands;
-                if commands.is_empty() {
-                    writeln!(reply, "{}(no commands)", sub_indent).unwrap();
-                    return;
-                }
-
-                for command in commands {
-                    writeln!(reply, "{}{command}", sub_indent).unwrap();
-                }
-            }
-        }
-
-        let mut reply = String::new();
-
-        if module_name.is_empty() {
-            reply.push_str("Commands:\n");
-
-            for mid in self.module_manager.module_ids_sorted() {
-                push_commands(
-                    &mut reply,
-                    self.module_manager.module(mid).expect("just found"),
-                    1,
-                );
-            }
-        } else if let Some(mid) = self.module_manager.find_id_by_name(module_name) {
-            push_commands(
-                &mut reply,
-                self.module_manager.module(mid).expect("just found"),
-                0,
-            );
-        } else {
-            writeln!(reply, "Unknown module: {module_name}").unwrap();
-        }
-
-        reply
-    }
-
     // TODO: subscription streams should be running while loaded not only when toggled/shown.
     fn run(&mut self) {
-        let mut event_loop: EventLoop<SctkState> = EventLoop::try_new().expect("err");
+        let mut event_loop: EventLoop<'static, SctkState> = EventLoop::try_new().expect("err");
+        self.sctk.state.set_loop_handle(event_loop.handle());
         let _ = WaylandSource::new(self.sctk.conn.clone(), self.sctk.take_event_queue())
             .insert(event_loop.handle());
 
         let _ = event_loop.handle().insert_source(
             self.sctk_rx.take().expect("sctk_rx already taken"),
-            |evt, _, _| {
-                if let loop_channel::Event::Msg(e) = evt {
-                    let _ = self.tx.send(Event::Ui(event::Ui::Sctk(e)));
+            {
+                let tx = self.tx.clone();
+                move |evt, _, _| {
+                    if let loop_channel::Event::Msg(e) = evt {
+                        let _ = tx.send(Event::Ui(event::Ui::Sctk(e)));
+                    }
                 }
             },
         );
         let _ = event_loop.handle().insert_source(
             self.dbus_rx.take().expect("dbus_rx already taken"),
-            |evt, _, _| {
-                if let loop_channel::Event::Msg(e) = evt {
-                    let _ = self.tx.send(Event::Dbus(e));
+            {
+                let tx = self.tx.clone();
+                move |evt, _, _| {
+                    if let loop_channel::Event::Msg(e) = evt {
+                        let _ = tx.send(Event::Dbus(e));
+                    }
                 }
             },
         );
         let _ = event_loop.handle().insert_source(
             self.config_rx.take().expect("config_rx already taken"),
-            |evt, _, _| {
-                if let loop_channel::Event::Msg(e) = evt {
-                    let _ = self.tx.send(Event::Config(e));
+            {
+                let tx = self.tx.clone();
+                move |evt, _, _| {
+                    if let loop_channel::Event::Msg(e) = evt {
+                        let _ = tx.send(Event::Config(e));
+                    }
                 }
             },
         );
@@ -240,10 +204,8 @@ impl<'a> Orbit<'a> {
                                         let Some(rec) = self.sctk.state.surfaces.get(&sid) else {
                                             continue;
                                         };
-                                        let handles = RawWaylandHandles::new(
-                                            &self.sctk.conn,
-                                            &rec.wl_surface,
-                                        );
+                                        let handles =
+                                            WaylandHandles::new(&self.sctk.conn, &rec.wl_surface);
                                         let sf = rec.scale_factor.max(1) as f64;
                                         let phys = Size::new(
                                             rec.size.width * rec.scale_factor.max(1) as u32,
@@ -419,7 +381,7 @@ impl<'a> Orbit<'a> {
                             _ = resp_tx.send(reply);
                         }
                         DbusEvent::Commands(module_name, resp_tx) => {
-                            _ = resp_tx.send(self.format_commands(&module_name));
+                            _ = resp_tx.send(self.module_manager.format_commands(&module_name));
                         }
                         DbusEvent::Toggle(module_name) => {
                             let Some((mid, module)) = self

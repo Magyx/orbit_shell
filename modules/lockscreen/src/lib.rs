@@ -4,17 +4,8 @@ use std::{
 };
 
 use orbit_api::{
-    Engine, Event, Lease, OrbitCtl, OrbitModule, Subscription, Task, orbit_plugin,
-    ui::{
-        el,
-        event::{KeyEvent, KeyState, LogicalKey},
-        graphics::TargetId,
-        model::{Color, Family, Size},
-        render::texture::TextureHandle,
-        sctk::{LockOptions, Options, OutputSet},
-        text::Wrap,
-        widget::{Column, ContentFit, Element, Length, Overlay, Rectangle, Row, Spacer, Text},
-    },
+    Engine, Event, Lease, OrbitCtl, OrbitModule, Subscription, Task, TextureHandle, orbit_plugin,
+    ui::prelude::*,
 };
 use orbit_keys::WALLPAPER_TEX;
 use pam::Client;
@@ -291,7 +282,7 @@ impl OrbitModule for LockScreen {
     fn on_broadcast(
         &mut self,
         ctl: &mut OrbitCtl<'_>,
-        _tid: Option<orbit_api::ui::graphics::TargetId>,
+        _tid: Option<orbit_api::ui::engine::TargetId>,
         key: &'static str,
     ) -> Task<Self::Message> {
         if key == WALLPAPER_TEX.id

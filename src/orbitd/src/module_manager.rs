@@ -1,11 +1,12 @@
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, fmt::Write, path::Path};
 
 use calloop::{LoopHandle, RegistrationToken};
 use orbit_api::{AnyMsg, Engine, OrbitCtl, OutputInfo, OutputTag, ResourceManager};
 use orbit_common::config::Config;
+use ui::engine::frame::RenderOutcome;
 use ui::theme::Theme;
 use ui::{
-    graphics::TargetId,
+    engine::TargetId,
     sctk::{SctkEvent, SurfaceId, state::SctkState},
 };
 
@@ -225,6 +226,43 @@ fn do_update(
 }
 
 impl ModuleManager {
+    pub fn format_commands(&self, module_name: &str) -> String {
+        fn push_commands(reply: &mut String, module: &ModuleInfo, depth: usize) {
+            if module.is_loaded() {
+                let indent = "\t".repeat(depth);
+                let sub_indent = "\t".repeat(depth + 1);
+
+                writeln!(reply, "{}{}:", indent, module.name).unwrap();
+
+                let commands = module.as_ref().manifest().commands;
+                if commands.is_empty() {
+                    writeln!(reply, "{}(no commands)", sub_indent).unwrap();
+                    return;
+                }
+
+                for command in commands {
+                    writeln!(reply, "{}{command}", sub_indent).unwrap();
+                }
+            }
+        }
+
+        let mut reply = String::new();
+
+        if module_name.is_empty() {
+            reply.push_str("Commands:\n");
+
+            for mid in self.module_ids_sorted() {
+                push_commands(&mut reply, self.module(mid).expect("just found"), 1);
+            }
+        } else if let Some(mid) = self.find_id_by_name(module_name) {
+            push_commands(&mut reply, self.module(mid).expect("just found"), 0);
+        } else {
+            writeln!(reply, "Unknown module: {module_name}").unwrap();
+        }
+
+        reply
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn __realize_module(
         &mut self,
@@ -588,7 +626,7 @@ impl ModuleManager {
                 &|tid, s: &ModuleInfo| s.as_ref().view(tid, theme),
                 module,
             ) {
-                Ok(ui::graphics::RenderOutcome::NeedsRerender) => {
+                Ok(RenderOutcome::NeedsRerender | RenderOutcome::RenderedSuboptimal) => {
                     tx.send(crate::event::Event::Ui(crate::event::Ui::ForceRedraw(*mid)));
                 }
                 Ok(_) => {}

@@ -1,14 +1,7 @@
 use std::time::Duration;
 
 use orbit_api::{
-    Engine, Event, OrbitModule, Subscription, Task, orbit_config, orbit_plugin,
-    ui::{
-        el,
-        graphics::TargetId,
-        model::{Color, Size},
-        sctk::{Anchor, KeyboardInteractivity, Layer, LayerOptions, Options, OutputSet},
-        widget::{Column, Element, Length, Row, Spacer, Text},
-    },
+    Engine, Event, OrbitModule, Subscription, Task, orbit_config, orbit_plugin, ui::prelude::*,
 };
 
 fn default_bar_height() -> u32 {
@@ -147,6 +140,7 @@ orbit_plugin! {
         layer: Layer::Top,
         size: Size::new(0, 32),
         anchors: Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
+        margin: Vec4::splat(0),
         exclusive_zone: 32,
         keyboard_interactivity: KeyboardInteractivity::OnDemand,
         namespace: Some("bar".to_string()),

@@ -24,7 +24,7 @@ pub use yaml_serde;
 mod resource;
 
 pub type Event<M> = ui::event::Event<M, SctkEvent>;
-pub type Engine<'a> = ui::graphics::Engine<'a>;
+pub type Engine<'a> = ui::engine::Engine<'a>;
 
 pub type AnyMsg = Box<dyn Any>;
 pub type SendMsg = Box<dyn Any + Send>;
@@ -211,7 +211,7 @@ pub trait OrbitModule: Default + 'static {
     fn update<'a>(
         &mut self,
         ctl: &mut OrbitCtl<'_>,
-        tid: Option<ui::graphics::TargetId>,
+        tid: Option<ui::engine::TargetId>,
         engine: &mut Engine<'a>,
         event: &Event<Self::Message>,
     ) -> Task<Self::Message> {
@@ -221,13 +221,13 @@ pub trait OrbitModule: Default + 'static {
     fn on_broadcast(
         &mut self,
         ctl: &mut OrbitCtl<'_>,
-        tid: Option<ui::graphics::TargetId>,
+        tid: Option<ui::engine::TargetId>,
         key: &'static str,
     ) -> Task<Self::Message> {
         let _ = (ctl, tid, key);
         Task::None
     }
-    fn view(&self, tid: &ui::graphics::TargetId, theme: &ui::theme::Theme) -> Element;
+    fn view(&self, tid: &ui::engine::TargetId, theme: &ui::theme::Theme) -> Element;
 
     fn subscriptions(&self) -> Subscription<Self::Message> {
         Subscription::None

@@ -1,14 +1,5 @@
 use orbit_api::{AnyMsg, Engine};
-use ui::{
-    el,
-    graphics::TargetId,
-    model::{Color, Size, Vec4},
-    sctk::{
-        Anchor, KeyboardInteractivity, Layer, LayerOptions, Options, OutputSet, RawWaylandHandles,
-        SctkEvent, SurfaceId,
-    },
-    widget::{Column, Element, Length, Scrollable, Text},
-};
+use ui::{prelude::*, sctk::raw::WaylandHandles};
 
 use crate::sctk::SctkApp;
 
@@ -55,6 +46,7 @@ impl ErrorDialog {
                 layer: Layer::Top,
                 size: Size::new(0, 64),
                 anchors: Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
+                margin: Vec4::splat(0),
                 exclusive_zone: 64,
                 keyboard_interactivity: KeyboardInteractivity::None,
                 namespace: Some("orbit_error".into()),
@@ -82,7 +74,7 @@ impl ErrorDialog {
         let Some(rec) = sctk.state.surfaces.get(&sid) else {
             return;
         };
-        let handles = RawWaylandHandles::new(&sctk.conn, &rec.wl_surface);
+        let handles = WaylandHandles::new(&sctk.conn, &rec.wl_surface);
         let sf = rec.scale_factor.max(1) as f64;
         let phys = Size::new(
             rec.size.width * rec.scale_factor.max(1) as u32,

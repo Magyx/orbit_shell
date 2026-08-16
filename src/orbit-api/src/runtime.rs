@@ -1,5 +1,5 @@
 use ui::{
-    graphics::{Engine, TargetId},
+    engine::{Engine, TargetId},
     render::pipeline::PipelineRegistration,
     theme::Theme,
     widget::Element,

@@ -1,7 +1,7 @@
 use std::{any::Any, cell::RefCell, collections::HashMap, marker::PhantomData, ops::Deref, rc::Rc};
 
 use ui::{
-    graphics::TargetId,
+    engine::TargetId,
     render::texture::{Atlas, TextureHandle},
 };
 

@@ -1,19 +1,10 @@
 use std::sync::Arc;
 
 use orbit_api::{
-    Engine, Event, OrbitModule, Task, orbit_plugin,
+    Engine, Event, OrbitModule, Task, TextureHandle, orbit_plugin,
     ui::{
-        el,
-        event::{KeyEvent, LogicalKey},
-        graphics::TargetId,
-        model::{Color, Size, Vec4},
-        render::{
-            AllocatorKind,
-            texture::{Atlas, TextureHandle},
-        },
-        sctk::{Anchor, KeyboardInteractivity, Layer, LayerOptions, Options, OutputSet},
-        text::Wrap,
-        widget::{Column, Element, Image, Length, Rectangle, Row, Scrollable, Spacer, Text},
+        prelude::*,
+        render::{AllocatorKind, texture::Atlas},
     },
 };
 
@@ -197,7 +188,7 @@ impl OrbitModule for Launcher {
         event: &Event<Self::Message>,
     ) -> Task<Msg> {
         match event {
-            Event::RedrawRequested => {
+            Event::Focused(true) => {
                 if self.apps.is_empty() {
                     self.ensure_atlas(engine);
                     Task::spawn(async { helpers::scan_desktop_files().await })
@@ -484,6 +475,7 @@ orbit_plugin! {
         layer: Layer::Overlay,
         size: Size::new(600, 420),
         anchors: Anchor::empty(),
+        margin: Vec4::splat(0),
         exclusive_zone: 0,
         keyboard_interactivity: KeyboardInteractivity::Exclusive,
         namespace: Some("orbit-launcher".to_string()),

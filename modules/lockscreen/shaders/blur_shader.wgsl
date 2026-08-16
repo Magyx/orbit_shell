@@ -1,3 +1,5 @@
+enable wgpu_binding_array;
+
 const SLOT_BITS: u32 = 12u;
 const SLOT_MASK: u32 = (1u << SLOT_BITS) - 1u;
 const GEN_BITS: u32 = 32u - SLOT_BITS;
@@ -29,9 +31,9 @@ struct Globals {
     delta_time: f32,
     frame: u32,
     scale: f32,
-}
+    _pad: f32}
 
-var<push_constant> globals: Globals;
+var<immediate> globals: Globals;
 
 @group(0) @binding(0) var tex_arr: binding_array<texture_2d<f32>>;
 @group(0) @binding(1) var samp: sampler;
