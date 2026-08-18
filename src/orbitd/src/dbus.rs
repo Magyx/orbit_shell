@@ -88,6 +88,9 @@ impl OrbitIface {
 #[interface(name = "io.github.orbitshell.Orbit1")]
 impl OrbitIface {
     fn alive(&self) {}
+    fn debug(&self) {
+        let _ = self.tx.send(DbusEvent::Debug);
+    }
     fn reload(&self) -> String {
         tracing::info!("reload");
         let (resp_tx, resp_rx) = mpsc::channel::<String>();

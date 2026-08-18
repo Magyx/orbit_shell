@@ -13,6 +13,7 @@ struct Args {
 enum Commands {
     Reload,
     Modules,
+    Debug,
     Commands {
         #[arg(help = "Module name to inspect; omit to list all module commands")]
         module: Option<String>,
@@ -41,6 +42,7 @@ enum Commands {
 trait Orbit {
     fn alive(&self) -> Result<()>;
     fn reload(&self) -> Result<String>;
+    fn debug(&self) -> Result<()>;
     fn commands(&self, module: &str) -> Result<String>;
     fn modules(&self) -> Result<String>;
     fn toggle(&self, module: &str) -> Result<()>;
@@ -68,6 +70,11 @@ fn main() {
             Ok(m) => println!("{m}"),
             Err(e) => eprintln!("Reload failed: {e}"),
         },
+        Commands::Debug => {
+            if let Err(e) = proxy.debug() {
+                eprintln!("Reload failed: {e}");
+            }
+        }
         Commands::Modules => match proxy.modules() {
             Ok(m) => println!("{m}"),
             Err(e) => eprintln!("Modules failed: {e}"),

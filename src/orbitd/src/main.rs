@@ -339,6 +339,12 @@ impl<'a> Orbit<'a> {
                         }
                     }
                     Event::Dbus(dbus_event) => match dbus_event {
+                        DbusEvent::Debug => {
+                            self.engine.toggle_debug();
+                            for mid in self.module_manager.module_ids_sorted() {
+                                let _ = self.tx.send(Event::Ui(event::Ui::ForceRedraw(mid)));
+                            }
+                        }
                         DbusEvent::Reload(resp_tx) => {
                             let resp = match self.module_manager.rediscover_modules(
                                 &mut self.engine,
