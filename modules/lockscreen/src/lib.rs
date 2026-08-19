@@ -79,7 +79,7 @@ pub struct LockScreen {
 
     bg: HashMap<TargetId, Lease<TextureHandle>>,
 
-    last_event: Instant,
+    last_event: (Instant, Option<TargetId>),
     idle_time: Option<Duration>,
     idle: bool,
 
@@ -94,7 +94,7 @@ impl Default for LockScreen {
             password: Default::default(),
             state: Default::default(),
             bg: HashMap::new(),
-            last_event: Instant::now(),
+            last_event: (Instant::now(), None),
             idle_time: None,
             idle: false,
             blur_strength: 0.0,
@@ -251,7 +251,7 @@ impl OrbitModule for LockScreen {
 
                 Msg::CheckIdle => {
                     if let Some(idle_time) = self.idle_time
-                        && self.last_event.elapsed() >= idle_time
+                        && self.last_event.0.elapsed() >= idle_time
                         && !self.idle
                     {
                         self.idle = true;
@@ -273,7 +273,7 @@ impl OrbitModule for LockScreen {
                 task = Task::batch([task, Task::RedrawModule])
             }
             self.idle = false;
-            self.last_event = Instant::now();
+            self.last_event = (Instant::now(), tid);
         }
 
         task
@@ -301,7 +301,13 @@ impl OrbitModule for LockScreen {
         }
 
         let lock_message = self.cfg.message.replace("{username}", &self.username);
-        let dots: String = "●".repeat(self.password.len());
+        let dots: String = match &self.last_event {
+            (_, Some(t)) if t == tid => {
+                println!("view called for {:?}", tid);
+                "●".repeat(self.password.len())
+            }
+            _ => String::new(),
+        };
         let status_color = match self.state {
             AuthState::Checking => Color::rgb(180, 180, 180),
             AuthState::Failed => Color::rgb(220, 80, 80),
